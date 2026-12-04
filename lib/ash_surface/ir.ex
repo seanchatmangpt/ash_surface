@@ -357,3 +357,98 @@ defmodule AshSurface.IR do
           }
   end
 end
+
+defmodule AshSurface.IR.Slab do
+  @moduledoc """
+  Opcode-only slab carrier: `surface_opcode`, `records`, `manifest`.
+
+  Named `Slab` because `AshSurface.IR` is already the five-section struct.
+  """
+  @enforce_keys [:surface_opcode]
+  defstruct [:surface_opcode, records: [], manifest: %{}]
+
+  @type t :: %__MODULE__{surface_opcode: non_neg_integer(), records: [map()], manifest: map()}
+end
+
+defmodule AshSurface.IR.Node do
+  @moduledoc "One flat pre-order row of the opcode tree. No strings, only integers and bytes."
+  @enforce_keys [:idx, :parent_idx, :kind_opcode]
+  defstruct idx: 0,
+            parent_idx: -1,
+            kind_opcode: 0,
+            aria_opcode: 0,
+            style_bitpack: 0,
+            dwell_floor_ms: 0,
+            intent_opcode: 0,
+            passkey_flag: 0,
+            scalar_tag: 0,
+            scalar_u64: 0,
+            raw_scalar_bytes: <<>>
+
+  @type t :: %__MODULE__{
+          idx: non_neg_integer(),
+          parent_idx: integer(),
+          kind_opcode: non_neg_integer(),
+          aria_opcode: non_neg_integer(),
+          style_bitpack: non_neg_integer(),
+          dwell_floor_ms: non_neg_integer(),
+          intent_opcode: non_neg_integer(),
+          passkey_flag: 0 | 1,
+          scalar_tag: 0..255,
+          scalar_u64: non_neg_integer(),
+          raw_scalar_bytes: binary()
+        }
+end
+
+defmodule AshSurface.IR.Tree do
+  @moduledoc """
+  Flattens manifest and records into pre-order `AshSurface.IR.Node` rows.
+
+  Records are maps with optional integer keys `:kind_opcode`, `:aria_opcode`,
+  `:style_bitpack`, `:dwell_floor_ms`, `:intent_opcode`, a binary
+  `:raw_scalar_bytes`, and `:children` (list of the same shape). The manifest
+  may supply `:root_kind_opcode`.
+  """
+  alias AshSurface.IR.Node
+
+  @spec from_manifest(map(), [map()]) :: [Node.t()]
+  def from_manifest(manifest, records) when is_map(manifest) and is_list(records) do
+    root_kind = Map.get(manifest, :root_kind_opcode, 0)
+    root = %{kind_opcode: root_kind, children: records}
+    {rows, _next} = walk(root, -1, 0)
+    rows
+  end
+
+  defp walk(record, parent_idx, idx) do
+    node = %Node{
+      idx: idx,
+      parent_idx: parent_idx,
+      kind_opcode: Map.get(record, :kind_opcode, 0),
+      aria_opcode: Map.get(record, :aria_opcode, 0),
+      style_bitpack: Map.get(record, :style_bitpack, 0),
+      dwell_floor_ms: Map.get(record, :dwell_floor_ms, 0),
+      intent_opcode: Map.get(record, :intent_opcode, 0),
+      passkey_flag: Map.get(record, :passkey_flag, 0),
+      scalar_tag: Map.get(record, :scalar_tag, 0),
+      scalar_u64: Map.get(record, :scalar_u64, 0),
+      raw_scalar_bytes: Map.get(record, :raw_scalar_bytes, <<>>)
+    }
+
+    record
+    |> Map.get(:children, [])
+    |> Enum.reduce({[node], idx + 1}, fn child, {acc, next} ->
+      {rows, next2} = walk(child, idx, next)
+      {acc ++ rows, next2}
+    end)
+  end
+end
+
+defmodule AshSurface.Projector.SlabIR do
+  @moduledoc """
+  Behaviour for slab projectors over `AshSurface.IR.Slab`.
+
+  Named `SlabIR` because `AshSurface.Projector.IR` is already the admitted
+  `project_ir/2` contract.
+  """
+  @callback project(AshSurface.IR.Slab.t()) :: {:ok, term()} | {:error, term()}
+end

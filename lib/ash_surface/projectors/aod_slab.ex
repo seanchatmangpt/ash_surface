@@ -6,9 +6,11 @@ defmodule AshSurface.Projector.AodSlab do
   `AshSurface.Generated.Opcodes` (ggen-projected); a missing projection or
   opcode raises, never degrades to 0.
 
-  Rows carry scalar_tag 0 and scalar_u64 0: `AshSurface.IR.Node` has no scalar
-  tag or u64 field, so only `raw_scalar_bytes` (at most 32 bytes, zero-padded;
-  longer or non-binary input raises) is packed, into digest_32.
+  `scalar_tag` (integer 0..255) and `scalar_u64` (integer 0..2^64-1) are packed
+  from the node at row offsets 21 and 24; out-of-range or non-integer values
+  raise. `raw_scalar_bytes` (at most 32 bytes, zero-padded; longer or
+  non-binary input raises) is packed into digest_32. Defaults (0, 0) leave
+  the row bytes identical to scalar-less rows.
 
   Option `:sealer` is a 1-arity function receiving
   `%{surface_opcode:, slab: binary, row_count:}`. The default sealer sends the
@@ -67,11 +69,21 @@ defmodule AshSurface.Projector.AodSlab do
       n.aria_opcode,
       n.style_bitpack,
       {n.intent_opcode, n.dwell_floor_ms, n.passkey_flag},
-      0,
-      0,
+      tag8(n.scalar_tag),
+      u64(n.scalar_u64),
       digest32(n.raw_scalar_bytes)
     )
   end
+
+  defp tag8(v) when is_integer(v) and v >= 0 and v <= 255, do: v
+
+  defp tag8(other),
+    do: raise(ArgumentError, "scalar_tag must be an integer 0..255, got: " <> inspect(other))
+
+  defp u64(v) when is_integer(v) and v >= 0 and v <= 0xFFFFFFFFFFFFFFFF, do: v
+
+  defp u64(other),
+    do: raise(ArgumentError, "scalar_u64 must be an integer 0..2^64-1, got: " <> inspect(other))
 
   defp digest32(bin) when is_binary(bin) and byte_size(bin) <= 32, do: pad32(bin)
 

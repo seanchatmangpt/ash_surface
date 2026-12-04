@@ -95,6 +95,38 @@ defmodule AshSurface.Projectors.AodSlabTest do
     assert_raise ArgumentError, fn -> AodSlab.project(slab(records), sealer: identity_sealer()) end
   end
 
+  test "scalar_tag and scalar_u64 are packed at offsets 21 and 24" do
+    records = [%{scalar_tag: 0xAB, scalar_u64: 0x0102030405060708}]
+    assert {:ok, %{slab: bin}} = AodSlab.project(slab(records), sealer: identity_sealer())
+    <<_root::binary-size(64), row::binary-size(64)>> = bin
+    assert binary_part(row, 21, 1) == <<0xAB>>
+    assert binary_part(row, 22, 2) == <<0, 0>>
+    assert binary_part(row, 24, 8) == <<8, 7, 6, 5, 4, 3, 2, 1>>
+  end
+
+  test "scalar-less nodes keep zero scalar bytes (row bytes unchanged)" do
+    assert {:ok, %{slab: bin}} = AodSlab.project(slab([%{}]), sealer: identity_sealer())
+    <<_root::binary-size(64), row::binary-size(64)>> = bin
+    assert binary_part(row, 21, 1) == <<0>>
+    assert binary_part(row, 24, 8) == <<0::64>>
+    assert row == @opcodes.pack_row_64b(1, 0, 0, 0, 0, {0, 0, 0}, 0, 0, <<0::256>>)
+  end
+
+  test "out-of-range scalars are refused" do
+    for rec <- [
+          %{scalar_tag: 256},
+          %{scalar_tag: -1},
+          %{scalar_tag: "x"},
+          %{scalar_u64: -1},
+          %{scalar_u64: 0x10000000000000000},
+          %{scalar_u64: 1.0}
+        ] do
+      assert_raise ArgumentError, fn ->
+        AodSlab.project(slab([rec]), sealer: identity_sealer())
+      end
+    end
+  end
+
   test "lib/ash_surface contains no markup tokens" do
     tokens = ["<!DOCTYPE", "<html", "<body", "<div", "<form", "<style", ~s(~H""")]
     root = Path.expand("../../lib/ash_surface", __DIR__)
