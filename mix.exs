@@ -38,6 +38,7 @@ defmodule AshSurface.MixProject do
       source_url: @source_url,
       homepage_url: @source_url,
       package: package(),
+      docs: docs(),
       aliases: aliases(),
       test_coverage: test_coverage(),
       dialyzer: dialyzer()
@@ -139,6 +140,15 @@ defmodule AshSurface.MixProject do
     ]
   end
 
+  defp docs do
+    [
+      main: "readme",
+      extras: ["README.md", "ARCHITECTURE.md", "CHANGELOG.md"],
+      source_ref: "v#{@version}",
+      source_url: @source_url
+    ]
+  end
+
   defp package do
     [
       licenses: ["MIT"],
@@ -148,7 +158,7 @@ defmodule AshSurface.MixProject do
         "Security" => @source_url <> "/blob/main/SECURITY.md"
       },
       files:
-        ~w(lib priv .formatter.exs mix.exs README.md AGENTS.md LICENSE CHANGELOG.md SECURITY.md),
+        ~w(lib priv .formatter.exs mix.exs README.md ARCHITECTURE.md HANDWRITTEN.md AGENTS.md LICENSE CHANGELOG.md SECURITY.md),
       maintainers: ["Sean Chatman"]
     ]
   end

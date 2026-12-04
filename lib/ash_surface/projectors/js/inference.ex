@@ -507,7 +507,7 @@ defmodule AshSurface.Projectors.JS.Inference do
   @spec resource_meta(String.t(), [map()]) :: String.t()
   def resource_meta(resource, fields) do
     unless Regex.match?(~r/\A[A-Za-z_][A-Za-z0-9_]*\z/, resource),
-      do: raise(ArgumentError, "invalid resource identifier: #{inspect(resource)}")
+      do: raise(ArgumentError, "invalid resource identifier: " <> inspect(resource))
 
     fields = Enum.sort_by(fields, & &1.name)
     prim = for f <- fields, f.primitive?, do: Jason.encode!(f.name)
@@ -515,11 +515,13 @@ defmodule AshSurface.Projectors.JS.Inference do
 
     members =
       Enum.map_join(fields, "", fn f ->
-        "  #{Jason.encode!(f.name)}: #{f.ts};\n"
+        "  " <> Jason.encode!(f.name) <> ": " <> to_string(f.ts) <> ";\n"
       end)
 
-    "export type #{resource}Schema = {\n  __type: \"Resource\";\n" <>
-      "  __primitiveFields: #{prim};\n" <> members <> "};\n"
+    "export type " <>
+      resource <>
+      "Schema = {\n  __type: \"Resource\";\n" <>
+      "  __primitiveFields: " <> prim <> ";\n" <> members <> "};\n"
   end
 
   @ident ~r/\A[A-Za-z_][A-Za-z0-9_]*\z/
@@ -567,7 +569,7 @@ defmodule AshSurface.Projectors.JS.Inference do
     names = Map.merge(@default_names, Map.new(opts))
 
     for {k, v} <- names do
-      ident!(v, "name option #{k}")
+      ident!(v, "name option " <> to_string(k))
     end
 
     name = ident!(Map.fetch!(spec, :name), "action name")
@@ -578,14 +580,15 @@ defmodule AshSurface.Projectors.JS.Inference do
     pag_opt? = Map.get(spec, :pagination_optional?, false)
 
     unless kind in [:read, :get, :create, :update, :destroy, :action],
-      do: raise(ArgumentError, "invalid action kind: #{inspect(kind)}")
+      do: raise(ArgumentError, "invalid action kind: " <> inspect(kind))
 
     unless pag in [nil, :offset, :keyset, :mixed],
-      do: raise(ArgumentError, "invalid pagination: #{inspect(pag)}")
+      do: raise(ArgumentError, "invalid pagination: " <> inspect(pag))
 
     pag = if kind == :read, do: pag, else: nil
 
-    fields_t = "export type #{name}Fields = UnifiedFieldSelection<#{schema}>[];\n"
+    fields_t =
+      "export type " <> name <> "Fields = UnifiedFieldSelection<" <> schema <> ">[];\n"
 
     meta_t =
       if meta == [] do
@@ -594,9 +597,11 @@ defmodule AshSurface.Projectors.JS.Inference do
         body =
           meta
           |> Enum.sort_by(& &1.name)
-          |> Enum.map_join("", fn m -> "  #{Jason.encode!(m.name)}: #{m.ts};\n" end)
+          |> Enum.map_join("", fn m ->
+            "  " <> Jason.encode!(m.name) <> ": " <> to_string(m.ts) <> ";\n"
+          end)
 
-        "export type #{name}Metadata = {\n#{body}};\n"
+        "export type " <> name <> "Metadata = {\n" <> body <> "};\n"
       end
 
     page_t = if pag, do: page_input(name, pag, names), else: ""
@@ -604,20 +609,25 @@ defmodule AshSurface.Projectors.JS.Inference do
 
     elem_t =
       if meta == [],
-        do: "InferResult<#{schema}, Fields>",
-        else: "InferResult<#{schema}, Fields> & Pick<#{name}Metadata, MetadataFields[number]>"
+        do: "InferResult<" <> schema <> ", Fields>",
+        else:
+          "InferResult<" <>
+            schema <> ", Fields> & Pick<" <> name <> "Metadata, MetadataFields[number]>"
+
+    page_undef = if pag_opt?, do: " | undefined", else: ""
+    page_default = if pag_opt?, do: "undefined", else: "never"
 
     generics =
       [
-        "Fields extends #{name}Fields"
+        "Fields extends " <> name <> "Fields"
         | if(meta == [],
             do: [],
-            else: ["MetadataFields extends ReadonlyArray<keyof #{name}Metadata> = []"]
+            else: ["MetadataFields extends ReadonlyArray<keyof " <> name <> "Metadata> = []"]
           )
       ] ++
         if(pag,
           do: [
-            "Page extends #{name}PageInput#{if pag_opt?, do: " | undefined", else: ""} = #{if pag_opt?, do: "undefined", else: "never"}"
+            "Page extends " <> name <> "PageInput" <> page_undef <> " = " <> page_default
           ],
           else: []
         )
@@ -628,7 +638,7 @@ defmodule AshSurface.Projectors.JS.Inference do
           "{}"
 
         :get ->
-          if Map.get(spec, :not_found_error?, true), do: elem_t, else: "(#{elem_t}) | null"
+          if Map.get(spec, :not_found_error?, true), do: elem_t, else: "(" <> elem_t <> ") | null"
 
         k when k in [:create, :update] ->
           elem_t
@@ -642,24 +652,32 @@ defmodule AshSurface.Projectors.JS.Inference do
 
     result_t =
       if kind == :destroy do
-        "export type Infer#{name}Result = {};\n"
+        "export type Infer" <> name <> "Result = {};\n"
       else
-        "export type Infer#{name}Result<\n  #{Enum.join(generics, ",\n  ")}\n> = #{result_body};\n"
+        "export type Infer" <>
+          name <>
+          "Result<\n  " <> Enum.join(generics, ",\n  ") <> "\n> = " <> result_body <> ";\n"
       end
 
     fields_t <> meta_t <> page_t <> cfg_t <> result_t
   end
 
-  defp read_result(_name, elem_t, nil, _opt?, _n), do: "Array<#{elem_t}>"
+  defp read_result(_name, elem_t, nil, _opt?, _n), do: "Array<" <> elem_t <> ">"
 
   defp read_result(_name, elem_t, :offset, opt?, n) do
     off = offset_page(elem_t, n)
-    if opt?, do: "ConditionalPaginatedResult<Page, Array<#{elem_t}>, #{off}>", else: off
+
+    if opt?,
+      do: "ConditionalPaginatedResult<Page, Array<" <> elem_t <> ">, " <> off <> ">",
+      else: off
   end
 
   defp read_result(_name, elem_t, :keyset, opt?, n) do
     key = keyset_page(elem_t, n)
-    if opt?, do: "ConditionalPaginatedResult<Page, Array<#{elem_t}>, #{key}>", else: key
+
+    if opt?,
+      do: "ConditionalPaginatedResult<Page, Array<" <> elem_t <> ">, " <> key <> ">",
+      else: key
   end
 
   defp read_result(_name, elem_t, :mixed, opt?, n) do
@@ -667,65 +685,115 @@ defmodule AshSurface.Projectors.JS.Inference do
     key = keyset_page(elem_t, n)
 
     if opt? do
-      "ConditionalPaginatedResultMixed<Page, Array<#{elem_t}>, #{off}, #{key}>"
+      "ConditionalPaginatedResultMixed<Page, Array<" <> elem_t <> ">, " <> off <> ", " <> key <> ">"
     else
-      "[InferPaginationType<Page>] extends [never] ? #{off} | #{key} : InferPaginationType<Page> extends \"offset\" ? #{off} : #{key}"
+      "[InferPaginationType<Page>] extends [never] ? " <>
+        off <>
+        " | " <>
+        key <>
+        " : InferPaginationType<Page> extends \"offset\" ? " <> off <> " : " <> key
     end
   end
 
   defp offset_page(elem_t, n) do
-    "{ #{n.results}: Array<#{elem_t}>; #{n.has_more}: boolean; #{n.limit}: number; " <>
-      "#{n.offset}: number; #{n.count}?: number | null; #{n.type}: \"offset\" }"
+    "{ " <>
+      to_string(n.results) <>
+      ": Array<" <>
+      elem_t <>
+      ">; " <>
+      to_string(n.has_more) <>
+      ": boolean; " <>
+      to_string(n.limit) <>
+      ": number; " <>
+      to_string(n.offset) <>
+      ": number; " <>
+      to_string(n.count) <>
+      "?: number | null; " <>
+      to_string(n.type) <>
+      ": \"offset\" }"
   end
 
   defp keyset_page(elem_t, n) do
-    "{ #{n.results}: Array<#{elem_t}>; #{n.has_more}: boolean; #{n.limit}: number; " <>
-      "#{n.after}: string | null; #{n.before}: string | null; " <>
-      "#{n.previous_page}: string | null; #{n.next_page}: string | null; " <>
-      "#{n.count}?: number | null; #{n.type}: \"keyset\" }"
+    "{ " <>
+      to_string(n.results) <>
+      ": Array<" <>
+      elem_t <>
+      ">; " <>
+      to_string(n.has_more) <>
+      ": boolean; " <>
+      to_string(n.limit) <>
+      ": number; " <>
+      to_string(n.after) <>
+      ": string | null; " <>
+      to_string(n.before) <>
+      ": string | null; " <>
+      to_string(n.previous_page) <>
+      ": string | null; " <>
+      to_string(n.next_page) <>
+      ": string | null; " <>
+      to_string(n.count) <>
+      "?: number | null; " <>
+      to_string(n.type) <>
+      ": \"keyset\" }"
   end
 
   defp page_input(name, pag, n) do
-    off = "{ #{n.limit}?: number; #{n.offset}?: number; #{n.count}?: boolean }"
+    off =
+      "{ " <>
+        to_string(n.limit) <>
+        "?: number; " <>
+        to_string(n.offset) <> "?: number; " <> to_string(n.count) <> "?: boolean }"
 
     key =
-      "{ #{n.limit}?: number; #{n.after}?: string; #{n.before}?: string; #{n.count}?: boolean }"
+      "{ " <>
+        to_string(n.limit) <>
+        "?: number; " <>
+        to_string(n.after) <>
+        "?: string; " <>
+        to_string(n.before) <> "?: string; " <> to_string(n.count) <> "?: boolean }"
 
     body =
       case pag do
         :offset -> off
         :keyset -> key
-        :mixed -> "#{off} | #{key}"
+        :mixed -> off <> " | " <> key
       end
 
-    "export type #{name}PageInput = #{body};\n"
+    "export type " <> name <> "PageInput = " <> body <> ";\n"
   end
 
   defp config_type(name, spec, pag, n) do
     members =
       [
-        "  #{n.fields}: #{name}Fields;",
-        if(spec[:args_ts], do: "  #{n.args}: #{spec[:args_ts]};"),
-        if(spec[:filter_ts], do: "  #{n.filter}?: #{spec[:filter_ts]};"),
+        "  " <> to_string(n.fields) <> ": " <> name <> "Fields;",
+        if(spec[:args_ts],
+          do: "  " <> to_string(n.args) <> ": " <> to_string(spec[:args_ts]) <> ";"
+        ),
+        if(spec[:filter_ts],
+          do: "  " <> to_string(n.filter) <> "?: " <> to_string(spec[:filter_ts]) <> ";"
+        ),
         case spec[:sort_fields] do
           [_ | _] = fs ->
             u = Enum.map_join(Enum.sort(fs), " | ", &Jason.encode!/1)
-            "  #{n.sort}?: SortString<#{u}> | SortString<#{u}>[];"
+
+            "  " <>
+              to_string(n.sort) <>
+              "?: SortString<" <> u <> "> | SortString<" <> u <> ">[];"
 
           _ ->
             nil
         end,
-        if(pag, do: "  #{n.page}?: #{name}PageInput;")
+        if(pag, do: "  " <> to_string(n.page) <> "?: " <> name <> "PageInput;")
       ]
       |> Enum.reject(&is_nil/1)
 
-    "export type #{name}Config = {\n#{Enum.join(members, "\n")}\n};\n"
+    "export type " <> name <> "Config = {\n" <> Enum.join(members, "\n") <> "\n};\n"
   end
 
   defp ident!(v, what) do
     if is_binary(v) and Regex.match?(@ident, v),
       do: v,
-      else: raise(ArgumentError, "invalid #{what}: #{inspect(v)}")
+      else: raise(ArgumentError, "invalid " <> what <> ": " <> inspect(v))
   end
 
   @doc "Full artifact: header + utility types + one meta type per resource."

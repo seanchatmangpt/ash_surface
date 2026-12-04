@@ -1,0 +1,118 @@
+#!/usr/bin/env sh
+set -eu
+
+ROOT_SAC="${SAC_ROOT:-/Users/sac}"
+SURFACE_DIR="${ROOT_SAC}/ash_surface"
+PPLAN_DIR="${ROOT_SAC}/ash_pplan"
+TAI_DIR="${ROOT_SAC}/tai"
+BLITZ_DIR="${ROOT_SAC}/tai-surface"
+FMAM_DIR="${ROOT_SAC}/fmam"
+AST_COURT="${SURFACE_DIR}/bin/ast_zero_string_court.exs"
+
+# Per-check results: PASS | FAIL | NOT_RUN. Defaults are NOT_RUN (fail closed).
+R_AST=NOT_RUN
+R_MARKUP=NOT_RUN
+R_JS=NOT_RUN
+R_MUTEX=NOT_RUN
+PROBLEMS=""
+
+note() { PROBLEMS="${PROBLEMS} $1"; }
+
+# ----------------------------------------------------------------------
+# 1. Negative-Control Shim for Rust Markup & Banned Parser Crates
+# ----------------------------------------------------------------------
+TMP_POISON="$(mktemp -d)"
+cleanup() {
+  rm -f "${TMP_POISON}/poison.rs" "${TMP_POISON}/Cargo.lock"
+  rmdir "${TMP_POISON}" 2>/dev/null || true
+}
+trap cleanup EXIT
+
+printf 'const BAD: &str = "<!DOCTYPE html><html></html>";\n' > "${TMP_POISON}/poison.rs"
+if ! grep -Eiq '<!doctype|<html|<body|<div|<form|<style|<script' "${TMP_POISON}/poison.rs"; then
+  echo "STANDING=REFUSED reason=vacuous_rust_markup_regex" >&2
+  exit 2
+fi
+
+printf 'name = "blitz-html"\nname = "v8"\n' > "${TMP_POISON}/Cargo.lock"
+if ! grep -Eq 'name = "(blitz-html|html5ever|boa_engine|v8|spidermonkey|quickjs)"' "${TMP_POISON}/Cargo.lock"; then
+  echo "STANDING=REFUSED reason=vacuous_cargo_ban_regex" >&2
+  exit 2
+fi
+
+# ----------------------------------------------------------------------
+# 2. Elixir AST Zero-String & Zero-Markup Gate (AshSurface + AshPPlan + Tai)
+# ----------------------------------------------------------------------
+if [ ! -f "${AST_COURT}" ]; then
+  note "missing_path=${AST_COURT}"
+else
+  MISSING_AST=""
+  for d in "${SURFACE_DIR}/lib" "${PPLAN_DIR}/lib" "${TAI_DIR}/lib"; do
+    [ -d "${d}" ] || MISSING_AST="${MISSING_AST} ${d}"
+  done
+  if [ -n "${MISSING_AST}" ]; then
+    note "missing_path=${MISSING_AST# }"
+  else
+    if elixir "${AST_COURT}" "${SURFACE_DIR}/lib" "${PPLAN_DIR}/lib" "${TAI_DIR}/lib"; then
+      R_AST=PASS
+    else
+      R_AST=FAIL
+      note "ast_zero_string_court_failed"
+    fi
+  fi
+fi
+
+# ----------------------------------------------------------------------
+# 3. Rust Zero-HTML, Zero-JS-Engine, Zero-Mutex Gate (tai-surface + fmam)
+# ----------------------------------------------------------------------
+if [ ! -d "${BLITZ_DIR}/src" ]; then
+  note "missing_path=${BLITZ_DIR}/src"
+else
+  rc=0
+  grep -REin '<!doctype|<html|<body|<div|<form|<style|<script|text/html|application/xhtml' "${BLITZ_DIR}/src" || rc=$?
+  case "${rc}" in
+    1) R_MARKUP=PASS ;;
+    0) R_MARKUP=FAIL; note "rust_markup_literal_in_tai_surface" ;;
+    *) note "markup_grep_error_rc=${rc}" ;;
+  esac
+fi
+
+if [ ! -f "${BLITZ_DIR}/Cargo.lock" ]; then
+  note "missing_path=${BLITZ_DIR}/Cargo.lock"
+else
+  rc=0
+  grep -En 'name = "(blitz-html|html5ever|cssparser|boa_engine|v8|mozjs|quickjs|wasmtime)"' "${BLITZ_DIR}/Cargo.lock" || rc=$?
+  case "${rc}" in
+    1) R_JS=PASS ;;
+    0) R_JS=FAIL; note "banned_parser_or_js_engine_in_cargo_lock" ;;
+    *) note "cargo_lock_grep_error_rc=${rc}" ;;
+  esac
+fi
+
+if [ ! -d "${FMAM_DIR}/crates/fmam-core/src" ]; then
+  note "missing_path=${FMAM_DIR}/crates/fmam-core/src"
+else
+  rc=0
+  grep -REn --include='*.rs' 'OCEL_RING\.lock\(|USAGE_METER\.lock\(' "${FMAM_DIR}/crates/fmam-core/src" || rc=$?
+  case "${rc}" in
+    1) R_MUTEX=PASS ;;
+    0) R_MUTEX=FAIL; note "production_mutex_lock_retained_in_fmam" ;;
+    *) note "mutex_grep_error_rc=${rc}" ;;
+  esac
+fi
+
+# ----------------------------------------------------------------------
+# 4. Verdict from actual results only
+# ----------------------------------------------------------------------
+flag() { if [ "$1" = PASS ]; then echo true; else echo false; fi; }
+ZERO_MARKUP=false
+if [ "${R_AST}" = PASS ] && [ "${R_MARKUP}" = PASS ]; then ZERO_MARKUP=true; fi
+REPORT="zero_markup=${ZERO_MARKUP} zero_js_engine=$(flag "${R_JS}") zero_mutex=$(flag "${R_MUTEX}") ast_court=${R_AST} rust_markup=${R_MARKUP} cargo_lock=${R_JS} fmam_mutex=${R_MUTEX}"
+
+if [ "${R_AST}" = PASS ] && [ "${R_MARKUP}" = PASS ] && [ "${R_JS}" = PASS ] && [ "${R_MUTEX}" = PASS ]; then
+  echo "STANDING=ALIVE gate=conform_falsify ${REPORT}"
+  exit 0
+fi
+
+echo "STANDING=REFUSED gate=conform_falsify sac_root=${ROOT_SAC} ${REPORT} reasons=${PROBLEMS# }" >&2
+exit 1

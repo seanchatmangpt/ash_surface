@@ -316,7 +316,7 @@ defmodule AshSurface.Projectors.LiveView do
   defp resource_name(%AshSurface.IR{} = ir), do: module_name(ir.ash.resource)
 
   defp surface_action_id(%AshSurface.IR{} = ir),
-    do: "#{resource_name(ir)}##{action_name(ir)}"
+    do: to_string(resource_name(ir)) <> "#" <> to_string(action_name(ir))
 
   defp module_name(nil), do: ""
 
