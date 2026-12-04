@@ -1,0 +1,59 @@
+PREFIX surf: <https://chatmangpt.com/ontologies/surface#>
+PREFIX aria: <http://www.w3.org/ns/wai-aria#>
+PREFIX rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX xsd:  <http://www.w3.org/2001/XMLSchema#>
+
+SELECT
+  ?record_kind
+  ?const_name
+  ?opcode
+  ?preset_id
+  ?pad_px
+  ?gap_px
+  ?flex_dir
+  ?font_size_px
+  ?bg_rgba
+  ?fg_rgba
+  ?border_rgba
+  ?dwell_floor_ms
+  ?passkey_required
+WHERE {
+  {
+    ?s a surf:NodeKind ;
+       surf:constName ?const_name ;
+       surf:opcode ?opcode .
+    BIND("node_kind" AS ?record_kind)
+  }
+  UNION
+  {
+    ?s a surf:AriaRoleToken ;
+       surf:constName ?const_name ;
+       surf:opcode ?opcode .
+    BIND("aria_role" AS ?record_kind)
+  }
+  UNION
+  {
+    ?s a surf:StylePreset ;
+       surf:constName ?const_name ;
+       surf:presetId ?preset_id ;
+       surf:padPx ?pad_px ;
+       surf:gapPx ?gap_px ;
+       surf:flexDir ?flex_dir ;
+       surf:fontSizePx ?font_size_px ;
+       surf:bgRgba ?bg_rgba ;
+       surf:fgRgba ?fg_rgba ;
+       surf:borderRgba ?border_rgba .
+    BIND(?preset_id AS ?opcode)
+    BIND("style_preset" AS ?record_kind)
+  }
+  UNION
+  {
+    ?s a surf:IntentBinding ;
+       surf:constName ?const_name ;
+       surf:opcode ?opcode ;
+       surf:dwellFloorMs ?dwell_floor_ms ;
+       surf:passkeyRequired ?passkey_required .
+    BIND("intent_binding" AS ?record_kind)
+  }
+}
+ORDER BY ?record_kind ?opcode ?const_name

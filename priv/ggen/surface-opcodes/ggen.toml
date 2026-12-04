@@ -1,0 +1,8 @@
+[project]
+name = "ash-surface-opcodes"
+
+[ontology]
+source = "ontology.ttl"
+
+[templates]
+dir = "templates"
