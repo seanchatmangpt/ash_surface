@@ -626,4 +626,17 @@ defmodule AshSurface.Projectors.AriaProjectorTest do
       end
     end
   end
+
+  test "prefix with path separators is refused" do
+    ir = %AshSurface.IR{ash: %AshSurface.IR.Ash{resource: "Help.Ticket", action: "read", action_type: :read}}
+    dir = Path.join(System.tmp_dir!(), "aria_prefix_#{System.unique_integer([:positive])}")
+
+    for bad <- ["../x", "a/b", "a\\b", "", ".."] do
+      assert_raise ArgumentError, fn ->
+        AshSurface.Projectors.ARIA.project_ir(ir, prefix: bad, target_dir: dir)
+      end
+    end
+
+    refute File.exists?(dir)
+  end
 end

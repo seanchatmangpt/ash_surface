@@ -110,7 +110,7 @@ defmodule AshSurface.Projectors.ARIA do
   end
 
   defp emit(irs, opts) do
-    prefix = Keyword.get(opts, :prefix, @default_prefix)
+    prefix = validate_prefix!(Keyword.get(opts, :prefix, @default_prefix))
     contract = contract(irs)
     filename = prefix <> ".json"
 
@@ -133,6 +133,17 @@ defmodule AshSurface.Projectors.ARIA do
        group_count: length(contract["groups"]),
        emitted: emitted
      }}
+  end
+
+  defp validate_prefix!(prefix) do
+    if is_binary(prefix) and prefix != "" and prefix not in [".", ".."] and
+         not String.contains?(prefix, ["/", "\\", <<0>>]) do
+      prefix
+    else
+      raise ArgumentError,
+            ":prefix must be a non-empty filename stem without path separators, got: " <>
+              inspect(prefix)
+    end
   end
 
   @doc """
