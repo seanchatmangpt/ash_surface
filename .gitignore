@@ -46,3 +46,6 @@ target/
 _build-lane*/
 target-lane*/
 _build-*/
+
+# Per-lane mix build roots (MIX_BUILD_ROOT=_build-lane<N>) — leases, deleted at integration
+/_build-*/
