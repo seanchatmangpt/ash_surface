@@ -179,10 +179,27 @@ defmodule AshSurface.Projector.IREntry do
   def do_boundary?(%__MODULE__{authority_boundary: boundary}),
     do: boundary != nil and to_string(boundary) == "DO"
 
+  # IR.Policy has no Enumerable impl and declares only bypass/conditions/checks.
+  # A delegated fact can only be authored as a top-level key of the struct map or
+  # inside a condition's authored opts; nothing is inferred or defaulted.
+  defp read_fact(%IR.Policy{} = policy, fact) do
+    map = Map.from_struct(policy)
+
+    read_fact_flat(map, fact) ||
+      Enum.find_value(List.wrap(map.conditions), fn
+        %{opts: %{} = opts} -> read_fact_flat(opts, fact)
+        _ -> nil
+      end)
+  end
+
   defp read_fact(%{__struct__: _} = _policy, _fact), do: nil
 
-  defp read_fact(%{} = policy, fact) do
-    Enum.find_value(policy, fn
+  defp read_fact(%{} = policy, fact), do: read_fact_flat(policy, fact)
+
+  defp read_fact(_, _), do: nil
+
+  defp read_fact_flat(map, fact) do
+    Enum.find_value(map, fn
       {k, v} when is_atom(k) or is_binary(k) ->
         k |> to_string() == fact && normalize_fact(v)
 
@@ -190,8 +207,6 @@ defmodule AshSurface.Projector.IREntry do
         nil
     end)
   end
-
-  defp read_fact(_, _), do: nil
 
   defp normalize_fact(nil), do: nil
   defp normalize_fact(value), do: to_string(value)
