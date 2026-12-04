@@ -86,8 +86,26 @@ defmodule AshSurface.Projectors.AodSlabTest do
         IO.puts(@skip_msg)
 
       true ->
-        assert {:error, :wafer_unavailable} = AodSlab.project(slab([]))
+        # 6 empty records + root = 7 rows = 448 bytes (>= 416)
+        assert {:error, :wafer_unavailable} = AodSlab.project(slab(List.duplicate(%{}, 6)))
     end
+  end
+
+  test "default sealer refuses a slab shorter than 416 bytes" do
+    assert {:error, {:witness_too_short, 0}} = AodSlab.default_sealer(%{slab: <<>>})
+
+    assert {:error, {:witness_too_short, 415}} =
+             AodSlab.default_sealer(%{slab: :binary.copy(<<0>>, 415)})
+  end
+
+  test "default sealer passes the length check at exactly 416 bytes" do
+    result = AodSlab.default_sealer(%{slab: :binary.copy(<<0>>, 416)})
+    refute match?({:error, {:witness_too_short, _}}, result)
+  end
+
+  @tag skip: (if @codegen_missing, do: @skip_msg, else: false)
+  test "project/1 with a single-row slab surfaces witness_too_short" do
+    assert {:error, {:witness_too_short, 64}} = AodSlab.project(slab([]))
   end
 
   test "oversized raw_scalar_bytes is refused, not truncated" do

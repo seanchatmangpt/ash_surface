@@ -14,7 +14,8 @@ defmodule AshSurface.Projector.AodSlab do
 
   Option `:sealer` is a 1-arity function receiving
   `%{surface_opcode:, slab: binary, row_count:}`. The default sealer sends the
-  raw slab bytes (not the map) to wafer op 0x0505.
+  raw slab bytes (not the map) to wafer op 0x0505, after asserting the slab
+  is at least 416 bytes; shorter slabs return `{:error, {:witness_too_short, n}}`.
   """
   @behaviour AshSurface.Projector.SlabIR
 
@@ -24,6 +25,7 @@ defmodule AshSurface.Projector.AodSlab do
   @compile {:no_warn_undefined, [FmamOtp.Wafer]}
 
   @wafer_op 0x0505
+  @min_witness_bytes 416
 
   @impl true
   def project(%Slab{} = ir), do: project(ir, [])
@@ -96,7 +98,12 @@ defmodule AshSurface.Projector.AodSlab do
 
   defp intent(:intent_none), do: Opcodes.intent_none()
 
-  defp default_sealer(%{slab: slab}) when is_binary(slab) do
+  @doc false
+  @spec default_sealer(%{slab: binary()}) :: {:ok, term()} | {:error, term()}
+  def default_sealer(%{slab: slab}) when is_binary(slab) and byte_size(slab) < @min_witness_bytes,
+    do: {:error, {:witness_too_short, byte_size(slab)}}
+
+  def default_sealer(%{slab: slab}) when is_binary(slab) do
     if Code.ensure_loaded?(FmamOtp.Wafer),
       do: FmamOtp.Wafer.call_op(@wafer_op, slab),
       else: {:error, :wafer_unavailable}

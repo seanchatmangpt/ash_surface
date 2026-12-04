@@ -122,7 +122,7 @@ defmodule AshSurface.Projectors.ARIA do
         target_dir ->
           bytes = to_json(contract)
           File.mkdir_p!(target_dir)
-          File.write!(Path.join(target_dir, filename), bytes)
+          write_atomic!(target_dir, filename, bytes)
           filename
       end
 
@@ -133,6 +133,23 @@ defmodule AshSurface.Projectors.ARIA do
        group_count: length(contract["groups"]),
        emitted: emitted
      }}
+  end
+
+  # Temp file lives inside target_dir so the rename stays on one filesystem
+  # and readers see either the old bytes or the new bytes, never a partial.
+  defp write_atomic!(target_dir, filename, bytes) do
+    tmp =
+      Path.join(
+        target_dir,
+        "." <> filename <> "." <> Integer.to_string(System.unique_integer([:positive])) <> ".tmp"
+      )
+
+    try do
+      File.write!(tmp, bytes)
+      File.rename!(tmp, Path.join(target_dir, filename))
+    after
+      File.rm(tmp)
+    end
   end
 
   defp validate_prefix!(prefix) do
