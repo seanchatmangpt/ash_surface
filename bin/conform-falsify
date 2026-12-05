@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 set -eu
 
-ROOT_SAC="${SAC_ROOT:-/Users/sac}"
+ROOT_SAC="${SAC_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
 SURFACE_DIR="${ROOT_SAC}/ash_surface"
 PPLAN_DIR="${ROOT_SAC}/ash_pplan"
 TAI_DIR="${ROOT_SAC}/tai"
