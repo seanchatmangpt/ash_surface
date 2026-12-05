@@ -121,7 +121,9 @@ defmodule AshSurface.ProjectorHardeningTest do
 
   @compiled_ids ~w(Crate.create Crate.read Note.destroy Note.read Shelf.read)
 
-  @scratch Path.join(Mix.Project.build_path(), "projector_hardening")
+  @repo_root Path.expand("../..", __DIR__)
+  @node_modules Path.join(@repo_root, "node_modules")
+  @zod_dir Path.join(@node_modules, "zod")
 
   setup_all do
     {:ok, irs} = AshSurface.Compiler.compile(HardenDomain)
@@ -272,15 +274,27 @@ defmodule AshSurface.ProjectorHardeningTest do
       assert {_, 0} = node_check(path)
 
       script = """
-      const m = await import(#{Jason.encode!(path)});
+      import fs from "node:fs";
+      import { fileURLToPath, pathToFileURL } from "node:url";
+      const targetUrl = pathToFileURL(#{Jason.encode!(path)}).href;
+      const m = await import(targetUrl);
       const ids = m.ACTIONS.map((a) => a.id);
       const parsed = m.SCHEMAS["Crate.create"].parse({ sku: "A-1" });
-      console.log(JSON.stringify({ ids, parsed, namespaces: Object.keys(m.NAMESPACES) }));
+      const zodResolved = fs.realpathSync(fileURLToPath(import.meta.resolve("zod", targetUrl)));
+      const expectedZodDir = fs.realpathSync(#{Jason.encode!(@zod_dir)});
+      console.log(JSON.stringify({ ids, parsed, namespaces: Object.keys(m.NAMESPACES), zodResolved, expectedZodDir }));
       """
 
-      {out, 0} = System.cmd("node", ["--input-type=module", "-e", script], cd: File.cwd!())
+      {out, 0} =
+        System.cmd("node", ["--input-type=module", "-e", script],
+          cd: Path.dirname(path),
+          stderr_to_stdout: true
+        )
 
-      assert Jason.decode!(out) == %{
+      decoded = Jason.decode!(out)
+      assert String.starts_with?(decoded["zodResolved"], decoded["expectedZodDir"] <> "/")
+
+      assert Map.drop(decoded, ["zodResolved", "expectedZodDir"]) == %{
                "ids" => @compiled_ids,
                "parsed" => %{"sku" => "A-1"},
                "namespaces" => ["Crate", "Note", "Shelf"]
@@ -389,12 +403,16 @@ defmodule AshSurface.ProjectorHardeningTest do
       assert {_, 0} = node_check(path)
 
       script = """
-      await import(#{Jason.encode!(path)});
+      import { pathToFileURL } from "node:url";
+      await import(pathToFileURL(#{Jason.encode!(path)}).href);
       console.log(String(globalThis.pwned));
       """
 
       assert {"undefined\n", 0} =
-               System.cmd("node", ["--input-type=module", "-e", script], cd: File.cwd!())
+               System.cmd("node", ["--input-type=module", "-e", script],
+                 cd: Path.dirname(path),
+                 stderr_to_stdout: true
+               )
     end
 
     test "U+2028 in the prefix cannot end the header line comment" do
@@ -496,12 +514,40 @@ defmodule AshSurface.ProjectorHardeningTest do
   end
 
   defp write_artifact!(name, code) do
-    dir = Path.join(@scratch, "#{AshSurface.TestTmp.suffix()}")
+    unless File.dir?(@zod_dir) do
+      flunk("REQUIRED PACKAGE MISSING: zod at #{@zod_dir}. Run `npm install` before `mix test`.")
+    end
+
+    scratch = Path.join(Mix.Project.build_path(), "projector_hardening")
+    dir = Path.join(scratch, "#{AshSurface.TestTmp.suffix()}")
     File.mkdir_p!(dir)
+    register_cleanup(dir)
+    ensure_node_modules_link!(dir)
+
     path = Path.join(dir, name)
     File.write!(path, code)
     path
   end
 
-  defp node_check(path), do: System.cmd("node", ["--check", path], stderr_to_stdout: true)
+  defp ensure_node_modules_link!(dir) do
+    link = Path.join(dir, "node_modules")
+
+    case File.lstat(link) do
+      {:ok, %File.Stat{type: :symlink}} -> File.rm!(link)
+      {:ok, _} -> File.rm_rf!(link)
+      {:error, :enoent} -> :ok
+    end
+
+    File.ln_s!(@node_modules, link)
+  end
+
+  defp register_cleanup(dir) do
+    ExUnit.Callbacks.on_exit(fn -> File.rm_rf(dir) end)
+  rescue
+    _ -> :ok
+  end
+
+  defp node_check(path) do
+    System.cmd("node", ["--check", path], cd: Path.dirname(path), stderr_to_stdout: true)
+  end
 end
