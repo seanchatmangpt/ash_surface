@@ -160,22 +160,39 @@ defmodule AshSurface.Parity.CourtMap do
       not test_file?(file) ->
         [{:hard, "#{file}: not a court file (must be test/**/*_test.exs or test/**/*.test.mjs)"}]
 
-      not File.regular?(Path.join(root, file)) ->
-        [{:hard, "#{file}: test file does not exist"}]
-
       true ->
-        with {:ok, body} <- read(root, file),
-             {:ok, idx} <- TestIndex.analyze(file, body),
-             [] <- js_reachability(root, file) do
-          check_body(t, file, body, idx, leaf, root)
-        else
+        case cached_file_analysis(root, file) do
+          {:ok, body, idx, []} -> check_body(t, file, body, idx, leaf, root)
+          {:ok, _body, _idx, problems} -> problems
           {:error, why} -> [{:hard, "#{file}: #{why}"}]
-          [_ | _] = problems -> problems
         end
     end
   end
 
   defp check_test(_, _, _), do: [{:hard, "test reference lacks a file"}]
+
+  defp cached_file_analysis(root, file) do
+    key = {__MODULE__, :file_analysis, root, file}
+
+    case Process.get(key) do
+      nil ->
+        res =
+          with true <- File.regular?(Path.join(root, file)),
+               {:ok, body} <- read(root, file),
+               {:ok, idx} <- TestIndex.analyze(file, body) do
+            {:ok, body, idx, js_reachability(root, file)}
+          else
+            false -> {:error, "test file does not exist"}
+            {:error, why} -> {:error, why}
+          end
+
+        Process.put(key, res)
+        res
+
+      res ->
+        res
+    end
+  end
 
   defp read(root, file) do
     case File.read(Path.join(root, file)) do
@@ -196,23 +213,7 @@ defmodule AshSurface.Parity.CourtMap do
       base = Path.basename(file)
       dir = Path.dirname(file)
 
-      npm =
-        case File.read(Path.join(root, "package.json")) do
-          {:ok, t} ->
-            case Jason.decode(t) do
-              {:ok, %{"scripts" => sc}} when is_map(sc) ->
-                sc
-                |> Map.values()
-                |> Enum.filter(&is_binary/1)
-                |> Enum.any?(&reaches?(&1, file, dir, base))
-
-              _ ->
-                false
-            end
-
-          _ ->
-            false
-        end
+      npm = Enum.any?(npm_scripts(root), &reaches?(&1, file, dir, base))
 
       mix =
         root
@@ -228,6 +229,34 @@ defmodule AshSurface.Parity.CourtMap do
         ]
     else
       []
+    end
+  end
+
+  defp npm_scripts(root) do
+    key = {__MODULE__, :npm_scripts, root}
+
+    case Process.get(key) do
+      nil ->
+        scripts =
+          case File.read(Path.join(root, "package.json")) do
+            {:ok, t} ->
+              case Jason.decode(t) do
+                {:ok, %{"scripts" => sc}} when is_map(sc) ->
+                  sc |> Map.values() |> Enum.filter(&is_binary/1)
+
+                _ ->
+                  []
+              end
+
+            _ ->
+              []
+          end
+
+        Process.put(key, scripts)
+        scripts
+
+      scripts ->
+        scripts
     end
   end
 
@@ -280,7 +309,7 @@ defmodule AshSurface.Parity.CourtMap do
     do: [{:hard, "#{file}: test reference needs `test` or `contains`"}]
 
   defp judge(hits, idx, file, needle, miss_kind, miss_what, {body, root}) do
-    spec = ExcludeSpec.read(root)
+    spec = exclude_spec_cached(root)
     hits_all = hits
     hits = Enum.reject(hits, &excluded_test?(&1, body, spec))
     unresolvable = Enum.map(spec.problems, &{:hard, "#{file}: #{&1}"})
@@ -357,10 +386,36 @@ defmodule AshSurface.Parity.CourtMap do
     end
   end
 
+  defp exclude_spec_cached(root) do
+    key = {__MODULE__, :exclude_spec, root}
+
+    case Process.get(key) do
+      nil ->
+        spec = ExcludeSpec.read(root)
+        Process.put(key, spec)
+        spec
+
+      spec ->
+        spec
+    end
+  end
+
   defp corpus_hits(root, needle) do
-    root
-    |> corpus()
-    |> Enum.count(fn {_p, body} -> String.contains?(body, needle) end)
+    key = {__MODULE__, :corpus_hits, root, needle}
+
+    case Process.get(key) do
+      nil ->
+        count =
+          root
+          |> corpus()
+          |> Enum.count(fn {_p, body} -> String.contains?(body, needle) end)
+
+        Process.put(key, count)
+        count
+
+      count ->
+        count
+    end
   end
 
   # test-file corpus, memoised per root+mtime-free in the process dictionary for one evaluate
@@ -386,13 +441,16 @@ defmodule AshSurface.Parity.CourtMap do
     end
   end
 
-  @doc "Drop the per-process test-file corpus cache (call at the start of an evaluation)."
+  @doc "Drop the per-process test-file corpus and analysis caches (call at the start of an evaluation)."
   def reset_cache,
     do:
       Process.get()
       |> Enum.each(fn
-        {{__MODULE__, :corpus, _} = k, _} -> Process.delete(k)
-        _ -> :ok
+        {k, _} when is_tuple(k) and tuple_size(k) >= 1 and elem(k, 0) == __MODULE__ ->
+          Process.delete(k)
+
+        _ ->
+          :ok
       end)
 
   # a miss on a `{leaf}`-templated reference means "no court names this
