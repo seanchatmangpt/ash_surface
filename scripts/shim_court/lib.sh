@@ -246,4 +246,5 @@ shim_sub() {  # shim_sub <perl-substitution> <comment-prefix>; edits $SHIM_FILE,
     after="$(shim_court_sha "$SHIM_FILE")"
     [ "$before" != "$after" ] || { echo "[shim_sub] substitution matched nothing" >&2; return 1; }
 }
-MIXT='MIX_ENV=test MIX_BUILD_ROOT=_build-q2 mix test'
+# Consumed by sourcing court scripts (01..04).
+export MIXT='MIX_ENV=test MIX_BUILD_ROOT=_build-q2 mix test'

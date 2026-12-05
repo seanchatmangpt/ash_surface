@@ -792,7 +792,7 @@ IO.puts("BUMPGEN\tARIA_GOLDEN\taria_golden_version\t#{aria_header}\t#{new_v}")
 GENERATOR_EOF
 
 set +e
-GEN_FULL="$(MIX_ENV=test mix run "$GEN" "$OLD" "$NEW" 2>&1)"
+GEN_FULL="$(env MIX_ENV=test mix run "$GEN" "$OLD" "$NEW" 2>&1)"
 GEN_STATUS=$?
 set -e
 
@@ -861,8 +861,6 @@ ir_golden_label="$(grep -cE "version: $(printf '%s' "$OLD" | sed 's/\./\\./g') -
 [ "$ir_golden_quoted" -eq 3 ] || die "IR_GOLDEN: expected exactly 3 quoted '$OLD' literals in $GOLDEN_IR_GOLDEN, found $ir_golden_quoted"
 [ "$ir_golden_label" -eq 1 ] || die "IR_GOLDEN: expected exactly 1 'version: $OLD ->' sensitivity label in $GOLDEN_IR_GOLDEN, found $ir_golden_label"
 
-GATE_COUNT=3
-
 # ---------------------------------------------------------------------------
 # Print / apply
 # ---------------------------------------------------------------------------
@@ -916,7 +914,7 @@ EOF2
 # implementation, so the regenerated goldens carry the NEW version and
 # matching MANIFEST checksums.
 echo "Regenerating conformance corpus (scripts/conformance_regen.exs)..."
-MIX_ENV=test mix run scripts/conformance_regen.exs >/dev/null || die "conformance corpus regen failed"
+env MIX_ENV=test mix run scripts/conformance_regen.exs >/dev/null || die "conformance corpus regen failed"
 for f in $GOLDEN_CONFORMANCE; do
   grep -qF -- "$NEW" "$f" || die "conformance golden $f carries no '$NEW' after regen"
 done

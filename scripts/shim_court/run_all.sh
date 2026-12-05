@@ -4,6 +4,8 @@
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/lib.sh"
+# Read by shim_scratch_clean in lib.sh; intentionally NOT exported so child courts do not delete shared scratch.
+# shellcheck disable=SC2034
 SHIM_OWNS_SCRATCH=1
 shim_scratch_make
 trap 'shim_scratch_clean' EXIT
