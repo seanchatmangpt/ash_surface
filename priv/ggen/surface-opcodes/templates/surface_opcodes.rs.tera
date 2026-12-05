@@ -24,7 +24,7 @@ pub struct StyleTokenEntry {
     pub preset_id: u16,
     pub pad_px: u16,
     pub gap_px: u16,
-    pub flex_dir: u8,     // 0 = Column, 1 = Row
+    pub flex_dir: u8, // 0 = Column, 1 = Row
     pub font_size_px: u8,
     pub bg_rgba: u32,
     pub fg_rgba: u32,
@@ -34,40 +34,32 @@ pub struct StyleTokenEntry {
 {% for nk in node_kinds -%}
 pub const {{ nk.const_name }}: u16 = {{ nk.opcode }};
 {% endfor %}
-
 {% for ar in aria_roles -%}
 pub const {{ ar.const_name }}: u16 = {{ ar.opcode }};
 {% endfor %}
-
 {% for ib in intent_bindings -%}
 pub const {{ ib.const_name }}: u16 = {{ ib.opcode }};
 pub const {{ ib.const_name }}_DWELL_MS: u32 = {{ ib.dwell_floor_ms }};
 pub const {{ ib.const_name }}_PASSKEY: bool = {{ ib.passkey_required }};
 {% endfor %}
-
 /// Dwell floor for a known intent opcode; `None` for unknown intents (no silent default).
 pub const fn policy_dwell_ms(intent: u16) -> Option<u32> {
     match intent {
-{% for ib in intent_bindings -%}
-        {{ ib.opcode }} => Some({{ ib.dwell_floor_ms }}),
-{% endfor -%}
-        _ => None,
+{% for ib in intent_bindings %}        {{ ib.opcode }} => Some({{ ib.dwell_floor_ms }}),
+{% endfor %}        _ => None,
     }
 }
 
 /// Passkey requirement for a known intent opcode; `None` for unknown intents.
 pub const fn policy_passkey(intent: u16) -> Option<bool> {
     match intent {
-{% for ib in intent_bindings -%}
-        {{ ib.opcode }} => Some({{ ib.passkey_required }}),
-{% endfor -%}
-        _ => None,
+{% for ib in intent_bindings %}        {{ ib.opcode }} => Some({{ ib.passkey_required }}),
+{% endfor %}        _ => None,
     }
 }
 
 pub const STYLE_PRESETS: [StyleTokenEntry; {{ style_presets | length }}] = [
-{% for sp in style_presets -%}
-    StyleTokenEntry {
+{% for sp in style_presets %}    StyleTokenEntry {
         preset_id: {{ sp.preset_id }},
         pad_px: {{ sp.pad_px }},
         gap_px: {{ sp.gap_px }},
@@ -77,8 +69,7 @@ pub const STYLE_PRESETS: [StyleTokenEntry; {{ style_presets | length }}] = [
         fg_rgba: {{ sp.fg_rgba }}u32,
         border_rgba: {{ sp.border_rgba }}u32,
     },
-{% endfor -%}
-];
+{% endfor %}];
 
 /// Exact 64-byte cache-line-aligned columnar node record inside an .aod surface slab.
 #[repr(C, align(64))]

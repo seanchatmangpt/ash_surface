@@ -7,7 +7,7 @@ pub struct StyleTokenEntry {
     pub preset_id: u16,
     pub pad_px: u16,
     pub gap_px: u16,
-    pub flex_dir: u8,     // 0 = Column, 1 = Row
+    pub flex_dir: u8, // 0 = Column, 1 = Row
     pub font_size_px: u8,
     pub bg_rgba: u32,
     pub fg_rgba: u32,
@@ -19,13 +19,11 @@ pub const NODE_ALERT_CONTAINER: u16 = 2;
 pub const NODE_SCALAR_ROW: u16 = 3;
 pub const NODE_INTENT_TRIGGER: u16 = 4;
 
-
 pub const ARIA_GENERIC_CONTAINER: u16 = 0;
 pub const ARIA_STATUS_OFF: u16 = 1;
 pub const ARIA_ALERT_ASSERTIVE: u16 = 2;
 pub const ARIA_DEFINITION: u16 = 3;
 pub const ARIA_BUTTON: u16 = 4;
-
 
 pub const INTENT_NONE: u16 = 0;
 pub const INTENT_NONE_DWELL_MS: u32 = 0;
@@ -37,29 +35,28 @@ pub const INTENT_ART14_APPROVE: u16 = 774;
 pub const INTENT_ART14_APPROVE_DWELL_MS: u32 = 5000;
 pub const INTENT_ART14_APPROVE_PASSKEY: bool = true;
 
-
 /// Dwell floor for a known intent opcode; `None` for unknown intents (no silent default).
 pub const fn policy_dwell_ms(intent: u16) -> Option<u32> {
     match intent {
-0 => Some(0),
-773 => Some(3000),
-774 => Some(5000),
-_ => None,
+        0 => Some(0),
+        773 => Some(3000),
+        774 => Some(5000),
+        _ => None,
     }
 }
 
 /// Passkey requirement for a known intent opcode; `None` for unknown intents.
 pub const fn policy_passkey(intent: u16) -> Option<bool> {
     match intent {
-0 => Some(false),
-773 => Some(true),
-774 => Some(true),
-_ => None,
+        0 => Some(false),
+        773 => Some(true),
+        774 => Some(true),
+        _ => None,
     }
 }
 
 pub const STYLE_PRESETS: [StyleTokenEntry; 4] = [
-StyleTokenEntry {
+    StyleTokenEntry {
         preset_id: 0,
         pad_px: 0,
         gap_px: 0,
@@ -69,7 +66,7 @@ StyleTokenEntry {
         fg_rgba: 255u32,
         border_rgba: 0u32,
     },
-StyleTokenEntry {
+    StyleTokenEntry {
         preset_id: 1,
         pad_px: 48,
         gap_px: 20,
@@ -79,7 +76,7 @@ StyleTokenEntry {
         fg_rgba: 3909087487u32,
         border_rgba: 380069375u32,
     },
-StyleTokenEntry {
+    StyleTokenEntry {
         preset_id: 2,
         pad_px: 4,
         gap_px: 8,
@@ -89,7 +86,7 @@ StyleTokenEntry {
         fg_rgba: 2327355135u32,
         border_rgba: 0u32,
     },
-StyleTokenEntry {
+    StyleTokenEntry {
         preset_id: 3,
         pad_px: 16,
         gap_px: 0,
