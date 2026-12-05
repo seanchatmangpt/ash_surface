@@ -239,10 +239,19 @@ defmodule AshSurface.Resource.Verifiers.Checks do
     for item <- items,
         kinds = unmappable(item),
         kinds != [] do
-      refusal(
-        "unmappable_type",
-        "#{inspect(item.name)} has type #{inspect(item.type)} with unmappable kinds #{inspect(kinds)}; add a zod_mapping_overrides entry"
-      )
+      case kinds do
+        {:crashed, exception} ->
+          refusal(
+            "unmappable_type",
+            "#{inspect(item.name)} has type #{inspect(item.type)}; type analysis raised #{inspect(exception.__struct__)}: #{Exception.message(exception)}; add a zod_mapping_overrides entry"
+          )
+
+        kinds ->
+          refusal(
+            "unmappable_type",
+            "#{inspect(item.name)} has type #{inspect(item.type)} with unmappable kinds #{inspect(kinds)}; add a zod_mapping_overrides entry"
+          )
+      end
     end
   end
 
@@ -253,7 +262,7 @@ defmodule AshSurface.Resource.Verifiers.Checks do
     # Container kinds are rendered by EmbeddedSchema / UnionSchema, not the ZodType table.
     Enum.reject(ZodType.unmappable_kinds([analysis.definition]), &(&1 in @container_kinds))
   rescue
-    _ -> []
+    exception -> {:crashed, exception}
   end
 
   defp safe_map(nil), do: %{}
