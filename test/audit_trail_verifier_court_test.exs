@@ -18,31 +18,39 @@ defmodule AuditTrail.Resource.Court.Sections do
   def audit do
     %Spark.Dsl.Section{
       name: :audit,
-      entities: [
-        %Spark.Dsl.Entity{
-          name: :event,
-          target: AuditTrail.Dsl.Event,
-          schema: [
-            name: [type: :atom, required: true, doc: "The audited event's slug."],
-            description: [
-              type: :string,
-              required: false,
-              doc: "Human-readable description of what triggers this event."
-            ]
-          ]
-        },
-        %Spark.Dsl.Entity{
-          name: :projection,
-          target: AuditTrail.Dsl.Projection,
-          schema: [
-            attribute: [
-              type: :atom,
-              required: true,
-              doc: "Resource attribute this projection reads."
-            ]
-          ]
-        }
-      ]
+      entities:
+        Enum.filter(
+          [
+            if Code.ensure_loaded?(AuditTrail.Dsl.Event) do
+              %Spark.Dsl.Entity{
+                name: :event,
+                target: AuditTrail.Dsl.Event,
+                schema: [
+                  name: [type: :atom, required: true, doc: "The audited event's slug."],
+                  description: [
+                    type: :string,
+                    required: false,
+                    doc: "Human-readable description of what triggers this event."
+                  ]
+                ]
+              }
+            end,
+            if Code.ensure_loaded?(AuditTrail.Dsl.Projection) do
+              %Spark.Dsl.Entity{
+                name: :projection,
+                target: AuditTrail.Dsl.Projection,
+                schema: [
+                  attribute: [
+                    type: :atom,
+                    required: true,
+                    doc: "Resource attribute this projection reads."
+                  ]
+                ]
+              }
+            end
+          ],
+          & &1
+        )
     }
   end
 end

@@ -14,15 +14,20 @@ defmodule NotificationExtension.Resource.Court.Sections do
     %Spark.Dsl.Section{
       name: :notification,
       describe: "Notification channel and delivery-rule metadata.",
-      entities: [
-        %Spark.Dsl.Entity{
-          name: :channel,
-          target: NotificationExtension.Dsl.Channel,
-          schema: [
-            name: [type: :atom, required: true, doc: "The notification channel's slug."]
+      entities:
+        if Code.ensure_loaded?(NotificationExtension.Dsl.Channel) do
+          [
+            %Spark.Dsl.Entity{
+              name: :channel,
+              target: NotificationExtension.Dsl.Channel,
+              schema: [
+                name: [type: :atom, required: true, doc: "The notification channel's slug."]
+              ]
+            }
           ]
-        }
-      ]
+        else
+          []
+        end
     }
   end
 end
