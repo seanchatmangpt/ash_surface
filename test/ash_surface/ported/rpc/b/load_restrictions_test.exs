@@ -272,6 +272,39 @@ defmodule AshSurface.Ported.Rpc.B.LoadRestrictionsTest do
     test "compiles successfully when neither is set" do
       assert :none = LoadRestrictions.normalize(nil)
     end
+
+    test "a resource compiled via Code.compile_quoted with both options is refused by the verifier" do
+      suffix = System.unique_integer([:positive])
+      mod = Module.concat(AshSurface.LoadRestrictionsVerifierCourt, "Doc#{suffix}")
+
+      quoted =
+        quote do
+          defmodule unquote(mod) do
+            use Ash.Resource, domain: nil, data_layer: Ash.DataLayer.Simple
+
+            attributes do
+              uuid_primary_key(:id)
+            end
+
+            actions do
+              defaults([:read])
+            end
+          end
+        end
+
+      assert Enum.any?(Code.compile_quoted(quoted), &match?({^mod, _}, &1))
+
+      both = %{action: :read, allowed_loads: [:a], denied_loads: [:b]}
+      assert {:error, refusals} = AshSurface.Resource.Validator.validate(%{resource: mod, surface: [both]})
+      assert "allowed_and_denied_loads_conflict" in Enum.map(refusals, & &1.code)
+
+      only_allowed = %{action: :read, allowed_loads: [:a]}
+
+      case AshSurface.Resource.Validator.validate(%{resource: mod, surface: [only_allowed]}) do
+        :ok -> :ok
+        {:error, rs} -> refute "allowed_and_denied_loads_conflict" in Enum.map(rs, & &1.code)
+      end
+    end
   end
 
   describe "error messages" do

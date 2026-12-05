@@ -1,3 +1,13 @@
+defmodule AuditTrail.Dsl.Event do
+  @moduledoc false
+  defstruct [:name, :description, __spark_metadata__: nil]
+end
+
+defmodule AuditTrail.Dsl.Projection do
+  @moduledoc false
+  defstruct [:attribute, __spark_metadata__: nil]
+end
+
 defmodule AuditTrail.Resource.Court.Sections do
   @moduledoc false
 

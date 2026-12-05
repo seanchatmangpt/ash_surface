@@ -1,3 +1,8 @@
+defmodule NotificationExtension.Dsl.Channel do
+  @moduledoc false
+  defstruct [:name, __spark_metadata__: nil]
+end
+
 defmodule NotificationExtension.Resource.Court.Sections do
   @moduledoc false
 
