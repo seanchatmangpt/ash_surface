@@ -130,7 +130,7 @@ test("CSRF auto reads the meta tag only when a document exists; opt-out and expl
 
 test("validateEndpoint, customFetch, beforeRequest and afterRequest hooks", async () => {
   assert.throws(() => createHttpTransport({ endpoint: "" }), { code: "INVALID_ENDPOINT" });
-  assert.throws(() => createHttpTransport({ endpoint: "http://x", validateEndpoint: () => false }), { code: "INVALID_ENDPOINT" });
+  assert.throws(() => createHttpTransport({ endpoint: "http://127.0.0.1/x", validateEndpoint: () => false }), { code: "INVALID_ENDPOINT" });
 
   await withServer(json(200, { v: 1 }), async ({ endpoint, seen }) => {
     let customCalled = 0;

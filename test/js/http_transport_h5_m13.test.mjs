@@ -76,8 +76,8 @@ test("Headers instance and array-of-pairs Authorization preserved", async () => 
 
 test("cross-origin endpoint refused unless allowlisted", async () => {
   await withServer(reply(200, { ok: 1 }), async ({ origin, endpoint, seen }) => {
-    assert.throws(() => createHttpTransport({ allowedOrigins: [new URL(endpoint).origin], endpoint, allowedOrigins: ["https://app.example"] }), (e) => e instanceof HttpTransportError && e.code === "CROSS_ORIGIN_ENDPOINT" && e.phase === "pre-dispatch");
-    await createHttpTransport({ allowedOrigins: [new URL(endpoint).origin], endpoint, allowedOrigins: [origin] }).invoke(ctx);
+    assert.throws(() => createHttpTransport({ endpoint, allowedOrigins: ["http://localhost:1"] }), (e) => e instanceof HttpTransportError && e.code === "CROSS_ORIGIN_ENDPOINT" && e.phase === "pre-dispatch");
+    await createHttpTransport({ endpoint, allowedOrigins: [origin] }).invoke(ctx);
     assert.equal(seen.length, 1);
   });
 });
@@ -87,7 +87,7 @@ test("reconcile with #fragment endpoint puts query before fragment", async () =>
   await withServer(reply(200, reconcileReply), async ({ endpoint, seen }) => {
     try { await createHttpTransport({ allowedOrigins: [new URL(endpoint).origin], endpoint: `${endpoint}?a=1#frag` }).reconcile("c 1"); } catch { /* schema outcome irrelevant */ }
     assert.equal(seen.length, 1);
-    const u = new URL(seen[0].url, "http://x");
+    const u = new URL(seen[0].url, "http://127.0.0.1");
     assert.equal(u.searchParams.get("commandId"), "c 1");
     assert.equal(u.searchParams.get("a"), "1");
   });

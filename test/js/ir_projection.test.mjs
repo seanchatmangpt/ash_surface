@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -32,12 +32,28 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
 const bridgeDir = path.join(repoRoot, "tmp", "js_projector");
 
 function ensureBridge() {
-  const mixTest = execFileSync(
-    "mix",
-    ["test", "test/ash_surface/projectors/js_projector_test.exs"],
-    { cwd: repoRoot, stdio: "pipe", encoding: "utf8" }
-  );
-  return mixTest;
+  const inheritedBuildRoot = process.env.MIX_BUILD_ROOT;
+  const tempBuildRoot = inheritedBuildRoot
+    ? null
+    : mkdtempSync(path.join(repoRoot, "_build-js-"));
+  const buildRoot = inheritedBuildRoot || path.basename(tempBuildRoot);
+  try {
+    const mixTest = execFileSync(
+      "mix",
+      ["test", "test/ash_surface/projectors/js_projector_test.exs"],
+      {
+        cwd: repoRoot,
+        env: { ...process.env, MIX_BUILD_ROOT: buildRoot },
+        stdio: "pipe",
+        encoding: "utf8",
+      }
+    );
+    return mixTest;
+  } finally {
+    if (tempBuildRoot) {
+      rmSync(tempBuildRoot, { recursive: true, force: true });
+    }
+  }
 }
 
 function mixAvailable() {
@@ -139,6 +155,11 @@ test("descriptors are pure data: no execution members on any descriptor", runtim
     "capabilityIri",
     "label",
     "schema",
+    "filterSchema",
+    "sortSchema",
+    "pageSchema",
+    "responseSchema",
+    "capabilityFlags",
   ].sort();
 
   for (const descriptor of ACTIONS) {

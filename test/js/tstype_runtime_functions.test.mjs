@@ -38,7 +38,7 @@ test("tstype getPhoenixCSRFToken: null without a document, meta content with one
 });
 
 test("tstype create: createClient, createHttpTransport and createChannelTransport build usable instances", () => {
-  const http = createHttpTransport({ endpoint: "http://127.0.0.1:1/x" });
+  const http = createHttpTransport({ endpoint: "http://127.0.0.1:1/x", allowedOrigins: ["http://127.0.0.1:1"] });
   const chan = createChannelTransport({ channel: new MemoryChannel() });
   assert.equal(typeof http.invoke, "function");
   assert.equal(typeof chan.invoke, "function");

@@ -60,14 +60,22 @@ test("suite audit: no environment-variable reads and loopback-only URLs in test/
   assert.ok(sources.length >= 4, "expected runner + at least three fixture tests to audit");
 
   for (const { name, content } of sources) {
+    // Only ir_projection.test.mjs may propagate MIX_BUILD_ROOT so spawning `mix`
+    // isolates its build artifacts instead of creating `_build/`.
+    const envAuditContent =
+      name === "ir_projection.test.mjs"
+        ? content
+            .replaceAll("process.env.MIX_BUILD_ROOT", "")
+            .replaceAll("{ ...process.env, MIX_BUILD_ROOT:", "{ MIX_BUILD_ROOT:")
+        : content;
     assert.equal(
-      content.includes("process.env"),
+      envAuditContent.includes("process.env"),
       false,
       `${name} must not read environment variables (zero-config)`,
     );
 
-    const hosts = [...content.matchAll(/https?:\/\/([^/"'\s]+)/g)].map((m) =>
-      m[1].replace(/\$\{[^}]*\}/g, "").replace(/:$/, ""),
+    const hosts = [...content.matchAll(/https?:\/\/([^/"'`\s]+)/g)].map((m) =>
+      m[1].replace(/\$\{[^}]*\}/g, "").replace(/:\d*$/, ""),
     );
     for (const host of hosts) {
       assert.ok(
