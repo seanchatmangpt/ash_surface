@@ -226,7 +226,7 @@ is `lib/ash_surface/projector/expo.ex` against the `AshSurface.Projector.IR` beh
 #      "#{prefix}.events.mjs"   => render_events()           # OBSERVE stream
 #      "#{prefix}.receipts.mjs" => render_receipts()         # reconcile primitives
 #      "#{prefix}.mjs"          => render_client(prefix)     # pre-bound factory
-#    Per-target facets ride the same loop: LiveView -> templates/heex,
+#    Per-target facets ride the same loop: LiveView -> generated IR facet (no hand-written markup),
 #    ARIA -> role/state map off IR.Schema.aria, voice -> intent grammar.
 #
 # 4. Write only when target_dir is given (File.mkdir_p! + one write per

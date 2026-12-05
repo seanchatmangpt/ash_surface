@@ -109,7 +109,12 @@ defmodule AshSurface.Errors do
       AshSurface.Resource.Info.field_names(resource)
     end
   rescue
-    _ -> nil
+    e in [UndefinedFunctionError, ArgumentError, KeyError, FunctionClauseError] ->
+      Logger.warning(
+        "Field-name mapping unavailable (code: field_names_unavailable, class: #{inspect(e.__struct__)})"
+      )
+
+      nil
   end
 
   defp resource_field_names(_), do: nil
@@ -130,9 +135,9 @@ defmodule AshSurface.Errors do
     |> ErrorFormatter.format(formatter)
     |> output_format(out_formatter)
   rescue
-    e -> fail_closed("output formatter: " <> inspect(e), error, formatter)
+    e -> fail_closed("output_formatter_raised class=#{inspect(e.__struct__)}", error, formatter)
   catch
-    kind, reason -> fail_closed("#{kind}: #{inspect(reason)}", error, formatter)
+    kind, _reason -> fail_closed("output_formatter_#{kind}", error, formatter)
   end
 
   defp fail_closed(reason, original, formatter) do
@@ -238,9 +243,9 @@ defmodule AshSurface.Errors do
           result
       end
     rescue
-      e -> handler_failure(inspect(e), base)
+      e -> handler_failure("handler_raised class=#{inspect(e.__struct__)}", base)
     catch
-      kind, reason -> handler_failure("#{kind}: #{inspect(reason)}", base)
+      kind, _reason -> handler_failure("handler_#{kind}", base)
     end
   end
 

@@ -33,17 +33,18 @@ defmodule AshSurfaceZoe.MixProject do
   defp deps do
     [
       {:ash_surface, path: "../.."},
-      {:ash, "~> 3.33.1"},
+      {:ash, "~> 3.0 and >= 3.38.0"},
       {:spark, "~> 2.7"},
       {:jason, "~> 1.4"},
       {:stream_data, "~> 1.4", runtime: false},
-      {:ash_r2rml,
-       git: "https://github.com/seanchatmangpt/ash_r2rml.git",
-       ref: "7d958a8c47a5a3459a515ac6f81a4d2d2d84dd16",
-       runtime: false,
-       override: true},
+      # SWAP_TO_HEX_ON_RELEASE: path dep until ash_r2rml 26.11.25 is on Hex
+      # override: true so the sibling path wins over the Hex ash_r2rml that ash_a2a (optional) requires
+      {:ash_r2rml, path: "../../../ash_r2rml", runtime: false, override: true},
+      # SWAP_TO_HEX_ON_RELEASE: pinned to the mix.lock commit until the needed ash_a2a is on Hex
       {:ash_a2a,
-       git: "https://github.com/seanchatmangpt/ash_a2a.git", tag: "v26.9.22", runtime: false}
+       git: "https://github.com/seanchatmangpt/ash_a2a.git",
+       ref: "d1147187da32728bb1a9068be7c7f24d33cb95c8",
+       runtime: false}
     ]
   end
 

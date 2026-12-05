@@ -1,0 +1,29 @@
+{
+  "descriptorKind": "ash_surface.projection/durability_indicator",
+  "semanticId": "urn:fmam:pack:ash-host:class:StorageDurability",
+  "boundary": "AshHost.Boundary.StorageDurability",
+  "sourceContract": "ALEPH v26.11.30 GAP-07 / CTQ-G07 (WebKit 7-day OPFS eviction defense)",
+  "fields": {
+    "storage_persisted": "boolean",
+    "webkit_itp_risk": "boolean",
+    "shadow_replicated_epoch": "unsignedLong",
+    "durability_state": [
+      "persistent_local",
+      "ephemeral_requires_shadow",
+      "shadow_synced"
+    ]
+  },
+  "badge": {
+    "unprobed": "unprobed",
+    "durable": "durable",
+    "syncing": "syncing_shadow",
+    "durableWhen": [
+      "persistent_local_persisted",
+      "shadow_synced"
+    ],
+    "refusals": {
+      "persistent_local_requires_storage_persisted": "a persistent_local origin with storage_persisted false is refused, never rendered durable",
+      "shadow_synced_requires_replicated_epoch": "a shadow_synced claim with shadow_replicated_epoch 0 is refused"
+    }
+  }
+}

@@ -54,7 +54,10 @@ defmodule AshSurface.TestModuleIsolationCourtTest do
     do: if(Enum.all?(l, &is_binary/1), do: Enum.join(l, "."))
 
   defp lit_name({:@, _, [{n, _, nil}]}, attrs), do: Map.get(attrs, n)
-  defp lit_name(a, _) when is_atom(a) and not is_nil(a), do: String.replace_prefix(Atom.to_string(a), "Elixir.", "")
+
+  defp lit_name(a, _) when is_atom(a) and not is_nil(a),
+    do: String.replace_prefix(Atom.to_string(a), "Elixir.", "")
+
   defp lit_name(_, _), do: nil
 
   defp guard?(cond_ast) do
@@ -86,17 +89,38 @@ defmodule AshSurface.TestModuleIsolationCourtTest do
 
   defp walk_sites({:defmodule, m, [{:__aliases__, _, parts}, [do: body]]}, prefix, at, gd, acc) do
     full = qualify(parts, prefix)
-    site = %{name: Enum.join(full, "."), line: m[:line], kind: :defmodule, guarded: gd, fields: fields_of(body)}
+
+    site = %{
+      name: Enum.join(full, "."),
+      line: m[:line],
+      kind: :defmodule,
+      guarded: gd,
+      fields: fields_of(body)
+    }
+
     walk_sites(body, full, at, gd, [site | acc])
   end
 
-  defp walk_sites({{:., _, [{:__aliases__, _, [:Module]}, :create]}, m, [name, body | _]}, prefix, at, gd, acc) do
+  defp walk_sites(
+         {{:., _, [{:__aliases__, _, [:Module]}, :create]}, m, [name, body | _]},
+         prefix,
+         at,
+         gd,
+         acc
+       ) do
     case lit_name(name, at) do
       nil ->
         walk_sites(body, prefix, at, gd, acc)
 
       n ->
-        site = %{name: n, line: m[:line], kind: :module_create, guarded: gd, fields: fields_of(body)}
+        site = %{
+          name: n,
+          line: m[:line],
+          kind: :module_create,
+          guarded: gd,
+          fields: fields_of(body)
+        }
+
         walk_sites(body, prefix, at, gd, [site | acc])
     end
   end
@@ -139,7 +163,10 @@ defmodule AshSurface.TestModuleIsolationCourtTest do
       end)
 
     guarded =
-      for s <- sites, s.guarded, not Enum.any?(shared_files, fn {sf, _} -> sf == s.file end), do: {:guarded, s.name, s.file, s.line, s.fields}
+      for s <- sites,
+          s.guarded,
+          not Enum.any?(shared_files, fn {sf, _} -> sf == s.file end),
+          do: {:guarded, s.name, s.file, s.line, s.fields}
 
     Enum.sort(dups) ++ Enum.sort(guarded)
   end
@@ -223,7 +250,9 @@ defmodule AshSurface.TestModuleIsolationCourtTest do
   defp walk_refs(l, prefix, al, acc) when is_list(l),
     do: Enum.reduce(l, acc, &walk_refs(&1, prefix, al, &2))
 
-  defp walk_refs({a, b}, prefix, al, acc), do: walk_refs(b, prefix, al, walk_refs(a, prefix, al, acc))
+  defp walk_refs({a, b}, prefix, al, acc),
+    do: walk_refs(b, prefix, al, walk_refs(a, prefix, al, acc))
+
   defp walk_refs(_, _, _, acc), do: acc
 
   @doc false
@@ -262,7 +291,8 @@ defmodule AshSurface.TestModuleIsolationCourtTest do
           {n, a}
       end)
 
-    ([f | Enum.map(reqs, &(&1 |> Path.expand(@root) |> rel()))] |> Enum.flat_map(&Map.get(defs_by_file, &1, [])))
+    [f | Enum.map(reqs, &(&1 |> Path.expand(@root) |> rel()))]
+    |> Enum.flat_map(&Map.get(defs_by_file, &1, []))
     |> MapSet.new(&elem(&1, 0))
   end
 
@@ -296,7 +326,8 @@ defmodule AshSurface.TestModuleIsolationCourtTest do
   end
 
   test "mix.exs compiles test/support in :test (lawful shared-module location)" do
-    assert File.read!(Path.join(@root, "mix.exs")) =~ ~s|elixirc_paths(:test), do: ["lib", "test/support"]|
+    assert File.read!(Path.join(@root, "mix.exs")) =~
+             ~s|elixirc_paths(:test), do: ["lib", "test/support"]|
   end
 
   test "no test file references a module defined only in another test file" do
@@ -315,14 +346,22 @@ defmodule AshSurface.TestModuleIsolationCourtTest do
   test "non-vacuity: a planted cross-file reference is flagged, own-file and lib are not" do
     a = Code.string_to_quoted!("defmodule Planted.Owner do\n def f, do: 1\nend")
     b = Code.string_to_quoted!("defmodule PlantedTest do\n def t, do: Planted.Owner.f()\nend")
-    c = Code.string_to_quoted!("defmodule PlantedOk do\n alias Planted.Owner\n def t, do: Owner.f()\nend")
+
+    c =
+      Code.string_to_quoted!(
+        "defmodule PlantedOk do\n alias Planted.Owner\n def t, do: Owner.f()\nend"
+      )
 
     assert [%{file: "b.exs", module: "Planted.Owner", owners: ["a.exs"]}] =
              findings([{"a.exs", a}, {"b.exs", b}], MapSet.new(), [])
 
     assert [%{file: "c.exs"}] = findings([{"a.exs", a}, {"c.exs", c}], MapSet.new(), [])
     assert [] == findings([{"a.exs", a}, {"b.exs", b}], MapSet.new(["Planted.Owner"]), [])
-    assert [] == findings([{"a.exs", a}, {"b.exs", b}], MapSet.new(), [{"b.exs", "Planted.Owner", "justified test case"}])
+
+    assert [] ==
+             findings([{"a.exs", a}, {"b.exs", b}], MapSet.new(), [
+               {"b.exs", "Planted.Owner", "justified test case"}
+             ])
   end
 
   test "no module is defined at more than one site, and no guarded fake lives in a test file" do
@@ -331,7 +370,8 @@ defmodule AshSurface.TestModuleIsolationCourtTest do
     msg =
       Enum.map_join(found, "\n", fn
         {:duplicate, n, sites} ->
-          "  DUPLICATE #{n}: " <> Enum.map_join(sites, "; ", fn {f, l, k} -> "#{f}:#{l} (#{k})" end)
+          "  DUPLICATE #{n}: " <>
+            Enum.map_join(sites, "; ", fn {f, l, k} -> "#{f}:#{l} (#{k})" end)
 
         {:guarded, n, f, l, fields} ->
           "  GUARDED FAKE #{n} at #{f}:#{l} fields=#{inspect(fields)}; move one shared definition to test/support"
@@ -344,16 +384,42 @@ defmodule AshSurface.TestModuleIsolationCourtTest do
     p = &Code.string_to_quoted!/1
     a = p.("defmodule Dup.M do\nend")
     b = p.("defmodule Dup.M do\nend")
-    c = p.("@t Module.concat([\"Dup\", \"C\"])\nModule.create(@t, quote(do: use(Splode.Error, fields: [:a])), [])")
+
+    c =
+      p.(
+        "@t Module.concat([\"Dup\", \"C\"])\nModule.create(@t, quote(do: use(Splode.Error, fields: [:a])), [])"
+      )
+
     d = p.("Module.create(Dup.C, quote(do: use(Splode.Error, fields: [:b])), [])")
     e = p.("Code.eval_quoted(quote(do: defmodule(Dup.E, do: nil)))")
     f = p.("defmodule Dup.E do\nend")
-    g = p.("unless Code.ensure_loaded?(Dup.G) do\n  Module.create(Dup.G, quote(do: use(Splode.Error, fields: [:x, :y])), [])\nend")
 
-    found = definition_findings([{"a", a}, {"b", b}, {"c", c}, {"d", d}, {"e", e}, {"f", f}, {"g", g}])
-    assert Enum.any?(found, &match?({:duplicate, "Dup.M", [{"a", _, :defmodule}, {"b", _, :defmodule}]}, &1))
-    assert Enum.any?(found, &match?({:duplicate, "Dup.C", [{"c", _, :module_create}, {"d", _, :module_create}]}, &1))
-    assert Enum.any?(found, &match?({:duplicate, "Dup.E", [{"e", _, :defmodule}, {"f", _, :defmodule}]}, &1))
+    g =
+      p.(
+        "unless Code.ensure_loaded?(Dup.G) do\n  Module.create(Dup.G, quote(do: use(Splode.Error, fields: [:x, :y])), [])\nend"
+      )
+
+    found =
+      definition_findings([{"a", a}, {"b", b}, {"c", c}, {"d", d}, {"e", e}, {"f", f}, {"g", g}])
+
+    assert Enum.any?(
+             found,
+             &match?({:duplicate, "Dup.M", [{"a", _, :defmodule}, {"b", _, :defmodule}]}, &1)
+           )
+
+    assert Enum.any?(
+             found,
+             &match?(
+               {:duplicate, "Dup.C", [{"c", _, :module_create}, {"d", _, :module_create}]},
+               &1
+             )
+           )
+
+    assert Enum.any?(
+             found,
+             &match?({:duplicate, "Dup.E", [{"e", _, :defmodule}, {"f", _, :defmodule}]}, &1)
+           )
+
     assert Enum.any?(found, &match?({:guarded, "Dup.G", "g", _, [:x, :y]}, &1))
     assert [] == definition_findings([{"a", a}, {"e", e}, {"d", d}])
     # a test-file definition of a module owned by lib/test-support is a duplicate too

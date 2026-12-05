@@ -87,7 +87,6 @@ defmodule AshSurface.RuntimeParity.Rpc.InputFormatter do
 
     case Support.action_input_expected_keys(action, formatter) do
       nil -> compute_expected_keys_map(resource, action, resource_lookups, formatter)
-      cached -> cached
     end
   end
 

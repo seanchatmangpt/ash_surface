@@ -18,6 +18,12 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      require_hex:
+        description: "Fail the release if mix hex.build fails (set true once ash_a2a/ash_r2rml are on Hex)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -43,6 +49,16 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
+      - name: Sibling checkout ash_r2rml (path dep ../ash_r2rml)
+        uses: actions/checkout@v7
+        with:
+          repository: seanchatmangpt/ash_r2rml
+          # REQUIRES-OPERATOR: pin ref to the ash_r2rml SHA this repo is validated against
+          # (only stale 7d958a8c in packages/ash_surface_zoe/mix.lock exists; not reused).
+          path: _sibling/ash_r2rml
+          persist-credentials: false
+      - name: Place ash_r2rml beside the workspace
+        run: mv _sibling/ash_r2rml "$GITHUB_WORKSPACE/../ash_r2rml"
       - run: mix local.hex --force
       - run: mix local.rebar --force
       - run: mix deps.get
@@ -70,6 +86,16 @@ jobs:
         with:
           otp-version: "28.3"
           elixir-version: "1.20.3"
+      - name: Sibling checkout ash_r2rml (path dep ../ash_r2rml)
+        uses: actions/checkout@v7
+        with:
+          repository: seanchatmangpt/ash_r2rml
+          # REQUIRES-OPERATOR: pin ref to the ash_r2rml SHA this repo is validated against
+          # (only stale 7d958a8c in packages/ash_surface_zoe/mix.lock exists; not reused).
+          path: _sibling/ash_r2rml
+          persist-credentials: false
+      - name: Place ash_r2rml beside the workspace
+        run: mv _sibling/ash_r2rml "$GITHUB_WORKSPACE/../ash_r2rml"
       - run: mix local.hex --force
       - run: mix local.rebar --force
       - run: mix deps.get
@@ -90,6 +116,11 @@ jobs:
         run: mix hex.build --output "dist/ash_surface-${GITHUB_REF_NAME#v}.tar"
       - name: Record hex build outcome
         run: echo "hex_package=${{ steps.hex.outcome == 'success' }}" | tee dist/HEX_BUILD_OUTCOME.txt
+      - name: Gate on hex.build
+        if: ${{ steps.hex.outcome != 'success' && inputs.require_hex }}
+        run: |
+          echo "::error::mix hex.build failed and require_hex=true"
+          exit 1
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v4
         with:
@@ -132,6 +163,16 @@ jobs:
         with:
           otp-version: "28.3"
           elixir-version: "1.20.3"
+      - name: Sibling checkout ash_r2rml (path dep ../ash_r2rml)
+        uses: actions/checkout@v7
+        with:
+          repository: seanchatmangpt/ash_r2rml
+          # REQUIRES-OPERATOR: pin ref to the ash_r2rml SHA this repo is validated against
+          # (only stale 7d958a8c in packages/ash_surface_zoe/mix.lock exists; not reused).
+          path: _sibling/ash_r2rml
+          persist-credentials: false
+      - name: Place ash_r2rml beside the workspace
+        run: mv _sibling/ash_r2rml "$GITHUB_WORKSPACE/../ash_r2rml"
       - run: mix local.hex --force
       - run: mix deps.get
       - name: Publish (HEX_API_KEY is an environment secret, not a repo secret)

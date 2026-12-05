@@ -243,14 +243,14 @@ receipt identities. It derives no business semantics and cannot dispatch a
 command. An obligation's identity is stable across state changes while its
 state digest changes, making assignment/escalation transitions replayable and
 consumer-safe. An obligation may be projected `:resolved` only when a
-non-empty `postcondition_ref` is supplied — `AshSurface.Obligation.new/1`
+non-empty `postcondition_ref` is supplied — `AshSurface.Obligation.create/4`
 raises `ArgumentError` (`"resolved obligation requires a postcondition_ref"`)
 otherwise, making postcondition proof a hard precondition for resolved
 projection (`lib/ash_surface/obligation.ex`). A command's `standing` defaults
 to `:PARTIAL_ALIVE` (below the ALIVE evidence ceiling) and accepts only the
 closed set
 `[:ALIVE, :PARTIAL_ALIVE, :REFUSED, :BLOCKED]` — any other value raises
-(`AshSurface.CommandCenter.new/1`, `lib/ash_surface/command_center.ex`).
+(`AshSurface.CommandCenter.create/2`, `lib/ash_surface/command_center.ex`).
 
 This boundary is intentionally DfCM: upstream systems may be Planning Center,
 WebEOC, Everbridge, ArcGIS, a security vendor, a human observer, or a future

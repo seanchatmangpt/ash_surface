@@ -65,6 +65,24 @@ defmodule AshSurface.ErrorsS1bTest do
     assert out["type"] == "unknown_error"
   end
 
+  defmodule SecretOut do
+    def format_error(_), do: raise(Boom, message: "client-echo-secret-7731")
+  end
+
+  test "fail-closed log carries a stable code and exception class, not the exception text" do
+    err = Ash.Error.Query.NotFound.exception(resource: My.App.Thing)
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        [out] = Errors.to_errors(err, error_output_formatter: SecretOut)
+        assert out["type"] == "unknown_error"
+        refute inspect(out) =~ "client-echo-secret-7731"
+      end)
+
+    assert log =~ "output_formatter_raised class=AshSurface.ErrorsS1bTest.Boom"
+    refute log =~ "client-echo-secret-7731"
+  end
+
   test "handler returning nil drops the error" do
     err = Ash.Error.Query.NotFound.exception(resource: My.App.Thing)
     assert [] == Errors.to_errors(err, default_handler: DropHandler)

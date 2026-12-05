@@ -54,7 +54,7 @@ defmodule AshSurface.CapacityGateTest do
     assert File.exists?(@gate)
   end
 
-  test "absent telemetry log exits 0 (gate is green at a HEAD without capacity-ride logging)" do
+  test "absent telemetry log refuses with exit 1 (REFUSED_MISSING_TELEMETRY)" do
     missing =
       Path.join(
         System.tmp_dir!(),
@@ -62,8 +62,9 @@ defmodule AshSurface.CapacityGateTest do
       )
 
     {output, status} = run_gate(missing)
-    assert status == 0
-    assert output =~ "nothing to falsify"
+    assert status == 1
+    assert output =~ "REFUSED_MISSING_TELEMETRY"
+    assert output =~ missing
   end
 
   test "empty telemetry log exits 0" do
@@ -114,9 +115,31 @@ defmodule AshSurface.CapacityGateTest do
     assert output =~ "malformed telemetry"
   end
 
-  test "default-path run at HEAD exits 0" do
-    {_output, status} = run_gate_at_default_path()
+  test "default-path run: absent default log refuses (exit 1), present log is judged on content" do
+    default_log = Path.join(File.cwd!(), "capacity-ride/log.ndjson")
+    {output, status} = run_gate_at_default_path()
+
+    if File.exists?(default_log) do
+      assert status in [0, 1]
+      refute output =~ "REFUSED_MISSING_TELEMETRY"
+    else
+      assert status == 1
+      assert output =~ "REFUSED_MISSING_TELEMETRY"
+    end
+  end
+
+  test "CAPACITY_GATE_ALLOW_EMPTY=1 restores exit 0 for an absent log" do
+    missing =
+      Path.join(System.tmp_dir!(), "capacity-gate-allow-empty-#{AshSurface.TestTmp.suffix()}")
+
+    {output, status} =
+      System.cmd("bash", [@gate],
+        env: [{"CAPACITY_RIDE_LOG", missing}, {"CAPACITY_GATE_ALLOW_EMPTY", "1"}],
+        stderr_to_stdout: true
+      )
+
     assert status == 0
+    assert output =~ "nothing to falsify"
   end
 
   defp malformed_log do

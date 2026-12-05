@@ -7,6 +7,8 @@ from `git log` since the PR #7 merge (`7d5c354`, 2026-09-26) up to `2654cdc`.
 
 ## [Unreleased]
 
+## [26.11.17] - 2026-11-26
+
 ### Zod 4 port (docs/zod-port/)
 - Zod 4 fragment table `AshSurface.Compiler.ZodType` (`z.uuid()`, `z.iso.*`, decimal as
   string, sorted `z.enum`, nullable/optional split, escaped regex) shared by the schema,

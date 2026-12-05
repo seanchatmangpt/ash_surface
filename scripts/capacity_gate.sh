@@ -17,9 +17,9 @@
 #     observation is not a passing one)
 #   - malformed JSON on any line               -> exit 1 (silent skip would
 #     be a fabricated pass)
-#   - absent log file                          -> exit 0 with a note: no
-#     telemetry is no evidence of violation, and the gate must be green at
-#     any HEAD that has not yet started capacity-ride logging
+#   - absent log file                          -> exit 1 (typed message) unless
+#     CAPACITY_GATE_ALLOW_EMPTY=1, which restores exit 0 with a note for HEADs
+#     that have not yet started capacity-ride logging
 #
 # STORM CONTEXT
 #   Refusals above 30 concurrent dispatches answer [1302]; the response is
@@ -39,8 +39,12 @@ REPO_ROOT="$(git -C "${SCRIPT_DIR}/.." rev-parse --show-toplevel)"
 LOG="${CAPACITY_RIDE_LOG:-${REPO_ROOT}/capacity-ride/log.ndjson}"
 
 if [[ ! -f "${LOG}" ]]; then
-  printf 'capacity_gate: no telemetry at %s — nothing to falsify (exit 0)\n' "${LOG}"
-  exit 0
+  if [[ "${CAPACITY_GATE_ALLOW_EMPTY:-}" == "1" ]]; then
+    printf 'capacity_gate: no telemetry at %s — CAPACITY_GATE_ALLOW_EMPTY=1, nothing to falsify (exit 0)\n' "${LOG}"
+    exit 0
+  fi
+  printf 'capacity_gate: REFUSED_MISSING_TELEMETRY: no log at %s (set CAPACITY_GATE_ALLOW_EMPTY=1 to allow)\n' "${LOG}" >&2
+  exit 1
 fi
 
 # Ceiling literal mirrors ontology.ttl surf:capacityCeiling 16; the pin is

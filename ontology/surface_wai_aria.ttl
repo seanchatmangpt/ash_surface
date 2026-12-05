@@ -1,0 +1,64 @@
+@prefix surf:  <https://chatmangpt.com/ontologies/surface#> .
+@prefix aria:  <http://www.w3.org/ns/wai-aria#> .
+@prefix sh:    <http://www.w3.org/ns/shacl#> .
+@prefix vsm:   <https://chatmangpt.com/ontologies/vsm#> .
+@prefix xsd:   <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+
+surf:NodeKind      a rdfs:Class .
+surf:AriaRoleToken a rdfs:Class .
+surf:StylePreset   a rdfs:Class .
+surf:IntentBinding a rdfs:Class .
+
+# --- Integer Node Kinds (u16) ---
+surf:CanvasRoot     a surf:NodeKind ; surf:constName "NODE_CANVAS_ROOT"     ; surf:opcode 1 .
+surf:AlertContainer a surf:NodeKind ; surf:constName "NODE_ALERT_CONTAINER" ; surf:opcode 2 .
+surf:ScalarRow      a surf:NodeKind ; surf:constName "NODE_SCALAR_ROW"      ; surf:opcode 3 .
+surf:IntentTrigger  a surf:NodeKind ; surf:constName "NODE_INTENT_TRIGGER"  ; surf:opcode 4 .
+
+# --- W3C WAI-ARIA Mapped Roles (u16 -> AccessKit Role) ---
+surf:AriaGeneric    a surf:AriaRoleToken ; surf:constName "ARIA_GENERIC_CONTAINER" ; surf:opcode 0 ; surf:waiUri aria:generic .
+surf:AriaStatusOff  a surf:AriaRoleToken ; surf:constName "ARIA_STATUS_OFF"        ; surf:opcode 1 ; surf:waiUri aria:status .
+surf:AriaAlertLive  a surf:AriaRoleToken ; surf:constName "ARIA_ALERT_ASSERTIVE"   ; surf:opcode 2 ; surf:waiUri aria:alert .
+surf:AriaDefinition a surf:AriaRoleToken ; surf:constName "ARIA_DEFINITION"        ; surf:opcode 3 ; surf:waiUri aria:definition .
+surf:AriaButton     a surf:AriaRoleToken ; surf:constName "ARIA_BUTTON"            ; surf:opcode 4 ; surf:waiUri aria:button .
+
+# --- Style Preset Bitpacks (flex_dir: 0 = ColumnCenter, 1 = RowSpread) ---
+surf:StyleDeadBlack a surf:StylePreset ;
+    surf:constName "STYLE_DEAD_BLACK" ; surf:presetId 0 ;
+    surf:bgRgba 255 ; surf:fgRgba 255 ; surf:borderRgba 0 ;
+    surf:padPx 0 ; surf:gapPx 0 ; surf:flexDir 0 ; surf:fontSizePx 0 .
+
+surf:StyleT0Annunciator a surf:StylePreset ;
+    surf:constName "STYLE_T0_ANNUNCIATOR" ; surf:presetId 1 ;
+    surf:bgRgba 68291583 ;      # 0x04120BFF
+    surf:fgRgba 3909087487 ;    # 0xE8FFF0FF
+    surf:borderRgba 380069375 ; # 0x16A765FF
+    surf:padPx 48 ; surf:gapPx 20 ; surf:flexDir 0 ; surf:fontSizePx 48 .
+
+surf:StyleT0ScalarMeta a surf:StylePreset ;
+    surf:constName "STYLE_T0_SCALAR_META" ; surf:presetId 2 ;
+    surf:bgRgba 68291583 ;      # 0x04120BFF
+    surf:fgRgba 2327355135 ;    # 0x8AB89EFF
+    surf:borderRgba 0 ;
+    surf:padPx 4 ; surf:gapPx 8 ; surf:flexDir 1 ; surf:fontSizePx 14 .
+
+surf:StyleIntentConfirm a surf:StylePreset ;
+    surf:constName "STYLE_INTENT_CONFIRM" ; surf:presetId 3 ;
+    surf:bgRgba 380069375 ;     # 0x16A765FF
+    surf:fgRgba 255 ;           # 0x000000FF
+    surf:borderRgba 380069375 ;
+    surf:padPx 16 ; surf:gapPx 0 ; surf:flexDir 0 ; surf:fontSizePx 15 .
+
+# --- Gated Intent Opcodes (u16 -> AshA2A / fmam Bank 0x03) ---
+surf:IntentNone         a surf:IntentBinding ; surf:constName "INTENT_NONE"          ; surf:opcode 0   ; surf:dwellFloorMs 0    ; surf:passkeyRequired false .
+surf:IntentAckT0Wire    a surf:IntentBinding ; surf:constName "INTENT_ACK_T0_WIRE"   ; surf:opcode 773 ; surf:dwellFloorMs 3000 ; surf:passkeyRequired true .  # 0x0305
+surf:IntentArt14Approve a surf:IntentBinding ; surf:constName "INTENT_ART14_APPROVE" ; surf:opcode 774 ; surf:dwellFloorMs 5000 ; surf:passkeyRequired true .  # 0x0306
+
+# --- Closed-World SHACL Node Row Invariant ---
+surf:NodeRowShape a sh:NodeShape ;
+    sh:targetClass surf:ProjectedRow ;
+    sh:closed true ;
+    sh:property [ sh:path surf:nodeKindOpcode ; sh:minInclusive 1 ; sh:maxInclusive 4 ; sh:minCount 1 ; sh:maxCount 1 ] ,
+                [ sh:path surf:ariaOpcode     ; sh:minInclusive 0 ; sh:maxInclusive 4 ; sh:minCount 1 ; sh:maxCount 1 ] ,
+                [ sh:path surf:stylePresetId  ; sh:minInclusive 0 ; sh:maxInclusive 3 ; sh:minCount 1 ; sh:maxCount 1 ] .

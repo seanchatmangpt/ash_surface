@@ -29,7 +29,10 @@ G2="test/ash_surface/digest_test.exs"
 G3="$S3"
 
 LOG="$(mktemp)"
-trap 'rm -f "$LOG"; git checkout -- "$S1" "$S2" "$S3" 2>/dev/null || true' EXIT
+# Only the log is removed on early exit. The subject-restore trap is installed
+# AFTER the clean preflight passes: restoring before then would `git checkout --`
+# over uncommitted operator edits that assert_clean just refused to mutate.
+trap 'rm -f "$LOG"' EXIT
 
 fail() {
   echo "MUTATION_RECIPES_FAIL: $*" >&2
@@ -61,6 +64,7 @@ expect() {
 
 # --- preflight ----------------------------------------------------------
 for subject in "$S1" "$S2" "$S3"; do assert_clean "$subject"; done
+trap 'rm -f "$LOG"; git checkout -- "$S1" "$S2" "$S3" 2>/dev/null || true' EXIT
 
 # --- baseline: all guards green before any mutation ----------------------
 expect "BASELINE_COMPILE" 0 mix compile --warnings-as-errors
