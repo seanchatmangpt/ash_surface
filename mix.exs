@@ -33,6 +33,9 @@ defmodule AshSurface.MixProject do
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
       deps: deps(),
+      # Courts live in *_court.exs; the dead-surface court needs an external pack root (AEX_PACK_ROOT).
+      test_pattern: "*_{test,court}.exs",
+      test_ignore_filters: [~r/aex_spark_dead_surface_court\.exs$/],
       description:
         "Manifest-first consumer projection/runtime layer for Ash applications — one Ash model, many lawful consumer surfaces",
       source_url: @source_url,
