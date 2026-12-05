@@ -31,6 +31,7 @@ defmodule AshSurface.MixProject do
       version: @version,
       elixir: "~> 1.15",
       elixirc_paths: elixirc_paths(Mix.env()),
+      consolidate_protocols: Mix.env() != :test,
       start_permanent: Mix.env() == :prod,
       deps: deps(),
       # Courts live in *_court.exs; the dead-surface court needs an external pack root (AEX_PACK_ROOT).
