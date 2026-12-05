@@ -2,7 +2,7 @@
 # Serializes mix invocations on the shared _build (bounded 10 min), no bundle rewrite, private
 # React render port per lane: bin/lane-mix <lane-number> <mix args...>
 lane="$1"; shift
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 lock=/tmp/ash_shadcn_mix.lock
 deadline=$((SECONDS+600))
 until mkdir "$lock" 2>/dev/null; do

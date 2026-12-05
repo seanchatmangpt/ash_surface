@@ -205,7 +205,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: deps
-          key: deps-${{ runner.os }}-${{ hashFiles('mix.exs', 'mix.lock') }}
+          key: deps-${{ runner.os }}-${{ hashFiles('mix.exs', 'mix.lock', 'packages/ash_surface_zoe/mix.exs', 'packages/ash_surface_zoe/mix.lock') }}
       - name: Sibling checkout ash_r2rml (path dep ../ash_r2rml)
         uses: actions/checkout@v7
         with:
