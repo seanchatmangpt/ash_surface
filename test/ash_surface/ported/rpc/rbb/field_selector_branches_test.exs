@@ -44,8 +44,8 @@ defmodule AshSurface.Ported.Rpc.Rbb.Item do
 
     # complex return, no arguments
     calculate :cinfo, AshSurface.Ported.Rpc.Rbb.Emb, fn records, _ctx ->
-                {:ok, Enum.map(records, fn _ -> %AshSurface.Ported.Rpc.Rbb.Emb{a: 1} end)}
-              end do
+      {:ok, Enum.map(records, fn _ -> %AshSurface.Ported.Rpc.Rbb.Emb{a: 1} end)}
+    end do
       public?(true)
     end
 

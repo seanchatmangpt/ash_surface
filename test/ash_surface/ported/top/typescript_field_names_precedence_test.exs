@@ -214,6 +214,7 @@ defmodule AshSurface.Ported.Top.TypescriptFieldNamesPrecedenceTest do
     test "default is camel_case, never the bare internal spelling" do
       assert FieldName.emitted(:total_count_1) == "totalCount1"
       assert FieldName.emitted(:is_complete?) == "isComplete?"
+
       # RBY re-pin: trailing `?` kept (reference helpers.ex:25-30,73; RBS aligned FieldName.clean/1)
       assert FieldName.wire(nil, :last_updated_at) == "lastUpdatedAt"
       assert FieldName.wire(TaskStats, :average_duration) == "averageDuration"

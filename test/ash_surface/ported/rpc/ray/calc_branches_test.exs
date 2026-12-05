@@ -38,8 +38,8 @@ defmodule AshSurface.Ported.Rpc.Ray.Item do
     end
 
     calculate :info, AshSurface.Ported.Rpc.Ray.Emb, fn records, _ctx ->
-                {:ok, Enum.map(records, fn _ -> %AshSurface.Ported.Rpc.Ray.Emb{a: 1} end)}
-              end do
+      {:ok, Enum.map(records, fn _ -> %AshSurface.Ported.Rpc.Ray.Emb{a: 1} end)}
+    end do
       public?(true)
 
       argument :factor, :integer do

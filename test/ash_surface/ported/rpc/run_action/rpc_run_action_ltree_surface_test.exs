@@ -439,6 +439,7 @@ defmodule AshSurface.Ported.RpcRunActionLtreeSurfaceTest do
       assert a.kind == "ltree"
       f = ZodType.fragment(a.definition)
       assert f == "z.union([z.string(), z.array(z.string())])"
+
       assert zod(f, ["a.b", ["a", "b"], [], 1, [1], nil, %{}]) ==
                [true, true, true, false, false, false, false]
     end
@@ -454,7 +455,10 @@ defmodule AshSurface.Ported.RpcRunActionLtreeSurfaceTest do
       assert zod(f, [["a", "b"], [], "a.b", 1, [1]]) == [true, true, false, false, false]
 
       plain =
-        ZodType.fragment(%{"type" => %{"kind" => "ltree"}, "constraints" => %{"escape?" => false}})
+        ZodType.fragment(%{
+          "type" => %{"kind" => "ltree"},
+          "constraints" => %{"escape?" => false}
+        })
 
       assert plain == "z.union([z.string(), z.array(z.string())])"
     end
@@ -462,7 +466,12 @@ defmodule AshSurface.Ported.RpcRunActionLtreeSurfaceTest do
     test "request keeps the dotted string; omitted hierarchy is absent from input" do
       params = %{
         "action" => "create_todo",
-        "input" => %{"title" => "X", "hierarchy" => "a.b", "strictHierarchy" => "c.d", "userId" => @uid},
+        "input" => %{
+          "title" => "X",
+          "hierarchy" => "a.b",
+          "strictHierarchy" => "c.d",
+          "userId" => @uid
+        },
         "fields" => ["id"]
       }
 

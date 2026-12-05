@@ -10,7 +10,14 @@ defmodule AshSurface.Projectors.JSDeclarationOrderTest do
   """
   use ExUnit.Case, async: false
 
-  alias AshSurface.{IR, Compiler.EmbeddedSchema, Compiler.RecordSchema, Compiler.TypeFacts, Projectors.JS}
+  alias AshSurface.{
+    IR,
+    Compiler.EmbeddedSchema,
+    Compiler.RecordSchema,
+    Compiler.TypeFacts,
+    Projectors.JS
+  }
+
   alias AshSurface.ZodFixtures.TypedContainers, as: T
 
   @root Path.expand("../../..", __DIR__)
@@ -36,8 +43,9 @@ defmodule AshSurface.Projectors.JSDeclarationOrderTest do
   end
 
   defp zod_source(program),
-    do: EmbeddedSchema.declarations_source(program) <>
-      "export const Holder_create_inputSchema = #{program.expression};\n\nexport const Holder_create_outputSchema = z.unknown();\n"
+    do:
+      EmbeddedSchema.declarations_source(program) <>
+        "export const Holder_create_inputSchema = #{program.expression};\n\nexport const Holder_create_outputSchema = z.unknown();\n"
 
   defp synth_diamond do
     %{
@@ -92,6 +100,7 @@ defmodule AshSurface.Projectors.JSDeclarationOrderTest do
     refute out =~ "ReferenceError"
     refute out =~ "before initialization"
     assert status == 0, out
+
     assert %{"valid" => true, "bad" => "INPUT_VALIDATION_FAILED" <> _} =
              out |> String.trim() |> String.split("\n") |> List.last() |> Jason.decode!()
   end

@@ -65,12 +65,14 @@ defmodule AshSurface.Ported.Rpc.Ran.MappedNameVsComputedTest do
   defp install do
     Application.put_env(@otp_app, :ash_domains, [AshSurface.Ported.Rpc.Ran.PersonDomain])
     {:ok, manifest} = Ash.Info.Manifest.generate(otp_app: @otp_app)
-    Support.install(Compat.prepare(manifest), [Pipeline.entry(:list_people, PersonResource, :read)])
+
+    Support.install(Compat.prepare(manifest), [
+      Pipeline.entry(:list_people, PersonResource, :read)
+    ])
   end
 
   defp person,
-    do:
-      struct(PersonResource, %{id: @id, is_ready?: true, line_1: "90210", last_name: "L"})
+    do: struct(PersonResource, %{id: @id, is_ready?: true, line_1: "90210", last_name: "L"})
 
   defp run(params) do
     install()
@@ -104,7 +106,13 @@ defmodule AshSurface.Ported.Rpc.Ran.MappedNameVsComputedTest do
   end
 
   test "mapped keys are verbatim under every output formatter scope; unmapped follow it" do
-    for {formatter, id, last} <- [snake_case: {"id", "last_name"}, pascal_case: {"Id", "LastName"}, camel_case: {"id", "lastName"}] |> Enum.map(fn {f, {i, l}} -> {f, i, l} end) do
+    for {formatter, id, last} <-
+          [
+            snake_case: {"id", "last_name"},
+            pascal_case: {"Id", "LastName"},
+            camel_case: {"id", "lastName"}
+          ]
+          |> Enum.map(fn {f, {i, l}} -> {f, i, l} end) do
       result =
         FieldName.with_formatter(formatter, fn ->
           install()

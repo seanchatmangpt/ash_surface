@@ -8,7 +8,9 @@ defmodule AshSurface.Projectors.JSSchemaWiringTest do
 
   alias AshSurface.{IR, Compiler.QuerySchema, Projectors.JS, Projectors.JS.ZodGuard}
 
-  @tmp AshSurface.TestTmp.scoped(Path.expand("../../../_build/test/js_schema_wiring_w302", __DIR__))
+  @tmp AshSurface.TestTmp.scoped(
+         Path.expand("../../../_build/test/js_schema_wiring_w302", __DIR__)
+       )
   @root Path.expand("../../..", __DIR__)
   @flags %{"get" => true, "keyset" => false}
 

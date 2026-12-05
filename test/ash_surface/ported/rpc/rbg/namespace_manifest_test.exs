@@ -37,22 +37,33 @@ defmodule AshSurface.Ported.Rpc.Rbg.NamespaceManifestTest do
   end
 
   test "Dsl.serialize_all keys it by module and exposes it through a real manifest" do
-    {:ok, m} = Ash.Info.Manifest.generate(otp_app: :ash_surface, action_entrypoints: [{NsRes, :read}])
+    {:ok, m} =
+      Ash.Info.Manifest.generate(otp_app: :ash_surface, action_entrypoints: [{NsRes, :read}])
+
     assert Dsl.serialize_all(m.entrypoints)[inspect(NsRes)]["namespace"] == "billing"
   end
 
   test "resource namespace flows to the action entry and namespaces list" do
-    {:ok, m} = Ash.Info.Manifest.generate(otp_app: :ash_surface, action_entrypoints: [{NsRes, :read}])
+    {:ok, m} =
+      Ash.Info.Manifest.generate(otp_app: :ash_surface, action_entrypoints: [{NsRes, :read}])
+
     out = ActionManifest.build(m, [E.entry(:ls, NsRes, :read)])
     assert [%{"namespace" => "billing"}] = out["actions"]
     assert out["namespaces"] == ["billing"]
   end
 
   test "route entry namespace is carried exactly; absent stays nil" do
-    {:ok, m} = Ash.Info.Manifest.generate(otp_app: :ash_surface, action_entrypoints: [{NsRes, :read}])
+    {:ok, m} =
+      Ash.Info.Manifest.generate(otp_app: :ash_surface, action_entrypoints: [{NsRes, :read}])
 
     routes = [
-      %{"name" => "a", "method" => "get", "path" => "/a", "arguments" => [], "namespace" => "ns_a"},
+      %{
+        "name" => "a",
+        "method" => "get",
+        "path" => "/a",
+        "arguments" => [],
+        "namespace" => "ns_a"
+      },
       %{"name" => "b", "method" => "get", "path" => "/b", "arguments" => []}
     ]
 

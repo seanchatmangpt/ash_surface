@@ -3,77 +3,104 @@ defmodule AshSurface.Compiler.FormatterSingleEmissionTest do
 
   defmodule Dom do
     use Ash.Domain, validate_config_inclusion?: false
+
     resources do
-      resource AshSurface.Compiler.FormatterSingleEmissionTest.Target
-      resource AshSurface.Compiler.FormatterSingleEmissionTest.Other
-      resource AshSurface.Compiler.FormatterSingleEmissionTest.Srt
+      resource(AshSurface.Compiler.FormatterSingleEmissionTest.Target)
+      resource(AshSurface.Compiler.FormatterSingleEmissionTest.Other)
+      resource(AshSurface.Compiler.FormatterSingleEmissionTest.Srt)
     end
   end
 
   defmodule Emb do
     use Ash.Resource, data_layer: :embedded, domain: nil
+
     attributes do
-      attribute :url_id, :string, public?: true
-      attribute :is_active?, :boolean, public?: true
-      attribute :éa_b, :string, public?: true
-      attribute :id2_x, :integer, public?: true
-      attribute :__x, :string, public?: true
+      attribute(:url_id, :string, public?: true)
+      attribute(:is_active?, :boolean, public?: true)
+      attribute(:éa_b, :string, public?: true)
+      attribute(:id2_x, :integer, public?: true)
+      attribute(:__x, :string, public?: true)
     end
   end
 
   defmodule Other do
-    use Ash.Resource, domain: AshSurface.Compiler.FormatterSingleEmissionTest.Dom, data_layer: Ash.DataLayer.Ets
+    use Ash.Resource,
+      domain: AshSurface.Compiler.FormatterSingleEmissionTest.Dom,
+      data_layer: Ash.DataLayer.Ets
+
     ets do
-      private? true
+      private?(true)
     end
+
     attributes do
-      uuid_primary_key :id, public?: true
-      attribute :name, :string, public?: true
+      uuid_primary_key(:id, public?: true)
+      attribute(:name, :string, public?: true)
     end
+
     actions do
-      defaults [:read]
+      defaults([:read])
     end
   end
 
   defmodule Srt do
-    use Ash.Resource, domain: AshSurface.Compiler.FormatterSingleEmissionTest.Dom, data_layer: Ash.DataLayer.Ets
+    use Ash.Resource,
+      domain: AshSurface.Compiler.FormatterSingleEmissionTest.Dom,
+      data_layer: Ash.DataLayer.Ets
+
     ets do
-      private? true
+      private?(true)
     end
+
     attributes do
-      uuid_primary_key :id, public?: true
-      attribute :url_id, :string, public?: true
-      attribute :id2_x, :integer, public?: true
+      uuid_primary_key(:id, public?: true)
+      attribute(:url_id, :string, public?: true)
+      attribute(:id2_x, :integer, public?: true)
     end
+
     actions do
-      defaults [:read]
+      defaults([:read])
     end
   end
 
   defmodule Target do
-    use Ash.Resource, domain: AshSurface.Compiler.FormatterSingleEmissionTest.Dom, data_layer: Ash.DataLayer.Ets
+    use Ash.Resource,
+      domain: AshSurface.Compiler.FormatterSingleEmissionTest.Dom,
+      data_layer: Ash.DataLayer.Ets
+
     ets do
-      private? true
+      private?(true)
     end
+
     attributes do
-      uuid_primary_key :id, public?: true
-      attribute :url_id, :string, public?: true
-      attribute :is_active?, :boolean, public?: true
-      attribute :éa_b, :string, public?: true
-      attribute :id2_x, :integer, public?: true
-      attribute :__x, :string, public?: true
-      attribute :emb, Emb, public?: true
-      attribute :tm, :map, public?: true, constraints: [fields: [url_id: [type: :string], is_active?: [type: :boolean]]]
-      attribute :un, :union, public?: true, constraints: [types: [url_id: [type: :string], is_active: [type: :integer]]]
+      uuid_primary_key(:id, public?: true)
+      attribute(:url_id, :string, public?: true)
+      attribute(:is_active?, :boolean, public?: true)
+      attribute(:éa_b, :string, public?: true)
+      attribute(:id2_x, :integer, public?: true)
+      attribute(:__x, :string, public?: true)
+      attribute(:emb, Emb, public?: true)
+
+      attribute(:tm, :map,
+        public?: true,
+        constraints: [fields: [url_id: [type: :string], is_active?: [type: :boolean]]]
+      )
+
+      attribute(:un, :union,
+        public?: true,
+        constraints: [types: [url_id: [type: :string], is_active: [type: :integer]]]
+      )
     end
+
     calculations do
-      calculate :calc_one, :string, expr(url_id), public?: true
+      calculate(:calc_one, :string, expr(url_id), public?: true)
     end
+
     relationships do
-      belongs_to :other_rel, Other, public?: true, attribute_public?: false
+      belongs_to(:other_rel, Other, public?: true, attribute_public?: false)
     end
+
     actions do
-      defaults [:read, create: [:url_id, :is_active?, :éa_b, :id2_x, :__x, :emb, :tm, :un]]
+      defaults([:read, create: [:url_id, :is_active?, :éa_b, :id2_x, :__x, :emb, :tm, :un]])
     end
   end
 
@@ -184,8 +211,13 @@ defmodule AshSurface.Compiler.FormatterSingleEmissionTest do
         for(
           i <- @internal,
           op_val = scalar(i),
-          pair <- exp.("filter #{i}", %{export: "Target_read_filter_schema"},
-            %{field: top.(i), op: "eq", value: op_val}, %{field: i, op: "eq", value: op_val}),
+          pair <-
+            exp.(
+              "filter #{i}",
+              %{export: "Target_read_filter_schema"},
+              %{field: top.(i), op: "eq", value: op_val},
+              %{field: i, op: "eq", value: op_val}
+            ),
           do: pair
         ) ++
         for(
@@ -194,15 +226,23 @@ defmodule AshSurface.Compiler.FormatterSingleEmissionTest do
           pair2 <- [pair, put_elem(pair, 2, "-" <> elem(pair, 2))],
           do: pair2
         ) ++
-        exp.("selection", %{expr: s.selection},
-          %{fields: Enum.map(@internal, top)}, %{fields: @internal}) ++
-        exp.("calculations.load", %{expr: s.calculations["load"]},
-          %{top.("calc_one") => %{}}, %{"calc_one" => %{}}) ++
+        exp.("selection", %{expr: s.selection}, %{fields: Enum.map(@internal, top)}, %{
+          fields: @internal
+        }) ++
+        exp.("calculations.load", %{expr: s.calculations["load"]}, %{top.("calc_one") => %{}}, %{
+          "calc_one" => %{}
+        }) ++
         exp.("load", %{expr: s.load}, %{top.("other_rel") => true}, %{"other_rel" => true}) ++
-        exp.("validation_error", %{expr: create.schema.validation_error},
+        exp.(
+          "validation_error",
+          %{expr: create.schema.validation_error},
           Map.put(flat_arrays(top), top.("emb"), flat_arrays(inner)),
-          Map.put(flat_arrays(ident), "emb", flat_arrays(ident))) ++
-        [{"calculation result", %{expr: s.calculations["results"][top.("calc_one")]}, "x", "accept"}]
+          Map.put(flat_arrays(ident), "emb", flat_arrays(ident))
+        ) ++
+        [
+          {"calculation result", %{expr: s.calculations["results"][top.("calc_one")]}, "x",
+           "accept"}
+        ]
 
     # create input: passthrough, so bind the key by type: right type accepted, wrong rejected
     inputs =
@@ -349,8 +389,10 @@ defmodule AshSurface.Compiler.FormatterSingleEmissionTest do
       cases =
         [%{expr: zod, payload: wire, want: "accept"}] ++
           if(wire != internal, do: [%{expr: zod, payload: internal, want: "reject"}], else: []) ++
-          for({n, k} <- @chan_fields,
-            do: %{expr: zod, payload: Map.put(wire, spell.(n), chan_wrong(k)), want: "reject"}) ++
+          for(
+            {n, k} <- @chan_fields,
+            do: %{expr: zod, payload: Map.put(wire, spell.(n), chan_wrong(k)), want: "reject"}
+          ) ++
           for {n, k} <- @chan_fields do
             bad = Map.put(inner_ok, spell.(n), chan_wrong(k))
             %{expr: zod, payload: Map.put(wire, spell.("inner_obj"), bad), want: "reject"}
@@ -375,8 +417,12 @@ defmodule AshSurface.Compiler.FormatterSingleEmissionTest do
         route = fn name, path, method ->
           {:ok, [r]} =
             RouteSchema.build([
-              %{"name" => name, "path" => path, "method" => method,
-                "arguments" => path_args ++ rest}
+              %{
+                "name" => name,
+                "path" => path,
+                "method" => method,
+                "arguments" => path_args ++ rest
+              }
             ])
 
           r
@@ -413,7 +459,9 @@ defmodule AshSurface.Compiler.FormatterSingleEmissionTest do
               {p["body"], Map.put(fmt.(raw_rest), sp.("is_active?"), "x"), "reject"}
             ]
 
-        got = node_run("export {};", Enum.map(cases, fn {e, pl, _} -> %{expr: e, payload: pl} end))
+        got =
+          node_run("export {};", Enum.map(cases, fn {e, pl, _} -> %{expr: e, payload: pl} end))
+
         assert Enum.zip(cases, got) |> Enum.reject(fn {{_, _, w}, g} -> w == g end) == []
         assert length(cases) >= 6
       end)
@@ -424,11 +472,15 @@ defmodule AshSurface.Compiler.FormatterSingleEmissionTest do
     assert {:error, {:emitted_key_collision, {:route, "c"}, _, _}} =
              FieldName.with_formatter(:camel_case, fn ->
                RouteSchema.build([
-                 %{"name" => "c", "path" => "/c", "method" => "post",
+                 %{
+                   "name" => "c",
+                   "path" => "/c",
+                   "method" => "post",
                    "arguments" => [
                      %{"name" => "a_b", "type" => %{"kind" => "string"}},
                      %{"name" => "aB", "type" => %{"kind" => "string"}}
-                   ]}
+                   ]
+                 }
                ])
              end)
   end

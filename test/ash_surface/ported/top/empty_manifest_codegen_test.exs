@@ -39,7 +39,8 @@ defmodule AshSurface.Ported.Top.EmptyManifestCodegenTest do
         assert meta.action_count == 0
         assert meta.namespace_count == 0
 
-      {:error, message} -> flunk("codegen errored on empty manifest: #{inspect(message)}")
+      {:error, message} ->
+        flunk("codegen errored on empty manifest: #{inspect(message)}")
     end
   end
 end

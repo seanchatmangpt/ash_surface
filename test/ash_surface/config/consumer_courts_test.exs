@@ -11,12 +11,12 @@ defmodule AshSurface.Config.ConsumerCourtsTest do
     use Ash.Resource, domain: nil, data_layer: Ash.DataLayer.Simple
 
     attributes do
-      uuid_primary_key :id, public?: true
+      uuid_primary_key(:id, public?: true)
     end
 
     actions do
       read :by_id do
-        get? true
+        get?(true)
       end
     end
   end

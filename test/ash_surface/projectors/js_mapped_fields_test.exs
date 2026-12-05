@@ -91,6 +91,7 @@ defmodule AshSurface.Projectors.JSMappedFieldsTest do
   test "real Gadget fixture: ?-names keep the ? (quoted), digit names are identifier-safe, nested too" do
     assert {:ok, program} = RecordSchema.render(Gadget)
     zod = program.expression
+
     # RBY re-pin: Gadget has no typescript_field_names, so `?` is kept (reference helpers.ex:25-30,73)
     assert zod =~ ~s|"isActive?": z.boolean()|
     assert zod =~ "address1: z.string()"
@@ -105,8 +106,10 @@ defmodule AshSurface.Projectors.JSMappedFieldsTest do
 
   test "real Gadget record schema parses real payloads under node" do
     assert {:ok, program} = RecordSchema.render(Gadget)
-    zod = EmbeddedSchema.declarations_source(program) <>
-      "export const Gadget_create_inputSchema = #{program.expression};\n\nexport const Gadget_create_outputSchema = z.unknown();\n"
+
+    zod =
+      EmbeddedSchema.declarations_source(program) <>
+        "export const Gadget_create_inputSchema = #{program.expression};\n\nexport const Gadget_create_outputSchema = z.unknown();\n"
 
     ir =
       IR.new(
@@ -148,7 +151,11 @@ defmodule AshSurface.Projectors.JSMappedFieldsTest do
     {out, status} = System.cmd("node", [script], stderr_to_stdout: true, cd: @tmp)
     assert status == 0, out
 
-    assert %{"valid" => true, "wrongType" => "INPUT_VALIDATION_FAILED", "nestedWrong" => "INPUT_VALIDATION_FAILED"} =
+    assert %{
+             "valid" => true,
+             "wrongType" => "INPUT_VALIDATION_FAILED",
+             "nestedWrong" => "INPUT_VALIDATION_FAILED"
+           } =
              out |> String.trim() |> String.split("\n") |> List.last() |> Jason.decode!()
   end
 

@@ -92,7 +92,10 @@ defmodule AshSurface.Compiler.EmittedKeyCollisionRenderersTest do
 
       assert {:error, {:arg_name_duplicate, "c", _}} =
                CalculationSchema.render_calculation_schema([
-                 %{name: "c", arguments: [%{name: "aB", kind: "string"}, %{name: "aB", kind: "string"}]}
+                 %{
+                   name: "c",
+                   arguments: [%{name: "aB", kind: "string"}, %{name: "aB", kind: "string"}]
+                 }
                ])
     end
 
@@ -159,7 +162,9 @@ defmodule AshSurface.Compiler.EmittedKeyCollisionRenderersTest do
       end
 
       discovery = %{
-        "channels" => [%{"name" => "c", "events" => [ev.("foo_bar", "string"), ev.("fooBar", "integer")]}]
+        "channels" => [
+          %{"name" => "c", "events" => [ev.("foo_bar", "string"), ev.("fooBar", "integer")]}
+        ]
       }
 
       assert {:error, {:payload_name_conflict, "FooBarPayload", _}} = Channel.build(discovery)

@@ -32,7 +32,6 @@ defmodule AshSurface.Ported.Rpc.Rbh.PinsTest do
 
   @token Module.concat(["AshAuthentication", "Errors", "InvalidToken"])
 
-
   defp get(m, k), do: Map.get(m, k) || Map.get(m, to_string(k))
 
   # --- RAI I5 / I8 / I6 -------------------------------------------------------
@@ -62,6 +61,7 @@ defmodule AshSurface.Ported.Rpc.Rbh.PinsTest do
 
   test "C3: an unescaped `/` in a pattern is escaped in the regex literal" do
     assert ZodType.fragment(str(%{"match" => "a/b"})) === ~S|z.string().regex(/a\/b/)|
+
     assert ZodType.fragment(str(%{"match" => "a/b", "match_flags" => "im"})) ===
              ~S|z.string().regex(/a\/b/im)|
   end
@@ -73,7 +73,16 @@ defmodule AshSurface.Ported.Rpc.Rbh.PinsTest do
 
   test "C4: match_flags must be a binary; an atom is refused, a binary is kept" do
     route = %{"name" => "r"}
-    arg = fn flags -> [%{"name" => "a", "type" => %{"kind" => "string"}, "constraints" => %{"match_flags" => flags}}] end
+
+    arg = fn flags ->
+      [
+        %{
+          "name" => "a",
+          "type" => %{"kind" => "string"},
+          "constraints" => %{"match_flags" => flags}
+        }
+      ]
+    end
 
     assert {:error, {:invalid_argument_constraints, ^route, "a", "match_flags", :not_a_string}} =
              Fold.fold_arguments(route, arg.(:i))
@@ -115,6 +124,7 @@ defmodule AshSurface.Ported.Rpc.Rbh.PinsTest do
     prior = :persistent_term.get(key, :none)
     Application.put_env(:ash_surface_ported_rbh_pins, :ash_domains, [])
     {:ok, manifest} = Ash.Info.Manifest.generate(otp_app: :ash_surface_ported_rbh_pins)
+
     AshSurface.RuntimeParity.Rpc.Support.install(
       AshSurface.RuntimeParity.RequestedFields.Compat.prepare(manifest),
       []

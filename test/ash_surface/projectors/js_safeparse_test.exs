@@ -19,7 +19,9 @@ defmodule AshSurface.Projectors.JSSafeparseTest do
   alias AshSurface.{IR, Projectors.JS, Vocabulary}
 
   @prefix "ash_surface_client"
-  @tmp_dir AshSurface.TestTmp.scoped(Path.expand("../../../_build/test/js_safeparse_l17", __DIR__))
+  @tmp_dir AshSurface.TestTmp.scoped(
+             Path.expand("../../../_build/test/js_safeparse_l17", __DIR__)
+           )
   @dispatch_id "Todo.create"
   @descriptor_id "Todo.list"
   @unknown_id "Nope.missing"
@@ -84,7 +86,9 @@ defmodule AshSurface.Projectors.JSSafeparseTest do
 
       for issue <- issues do
         assert Map.keys(issue) |> Enum.sort() == Enum.sort(Vocabulary.issue_shape_keys())
-        assert is_binary(issue["path"]) and is_binary(issue["message"]) and is_binary(issue["code"])
+
+        assert is_binary(issue["path"]) and is_binary(issue["message"]) and
+                 is_binary(issue["code"])
       end
 
       assert Enum.any?(issues, &(&1["path"] == "meta.due_on"))
@@ -92,7 +96,10 @@ defmodule AshSurface.Projectors.JSSafeparseTest do
 
     test "projector source emits exactly the vocabulary's issue keys" do
       source = File.read!(Path.expand("../../../lib/ash_surface/projectors/js.ex", __DIR__))
-      [_, block] = Regex.run(~r/err\.issues = result\.error\.issues\.map\(\(i\) => \(\{(.*?)\}\)\)/s, source)
+
+      [_, block] =
+        Regex.run(~r/err\.issues = result\.error\.issues\.map\(\(i\) => \(\{(.*?)\}\)\)/s, source)
+
       keys = Regex.scan(~r/^\s*(\w+):/m, block) |> Enum.map(&List.last/1)
       assert keys == Vocabulary.issue_shape_keys()
     end

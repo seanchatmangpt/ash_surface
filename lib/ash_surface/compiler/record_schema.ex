@@ -64,10 +64,12 @@ defmodule AshSurface.Compiler.RecordSchema do
   defp check_collisions(resource) do
     names =
       Enum.map(Ash.Resource.Info.public_attributes(resource), & &1.name) ++
-        (for calc <- Ash.Resource.Info.public_calculations(resource),
-             Map.get(calc, :field?) != false,
-             calc.arguments == [],
-             do: calc.name) ++
+        for(
+          calc <- Ash.Resource.Info.public_calculations(resource),
+          Map.get(calc, :field?) != false,
+          calc.arguments == [],
+          do: calc.name
+        ) ++
         Enum.map(Ash.Resource.Info.public_aggregates(resource), & &1.name) ++
         Enum.map(Ash.Resource.Info.public_relationships(resource), & &1.name)
 

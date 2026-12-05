@@ -12,7 +12,9 @@ defmodule AshSurface.Ported.Tsa10 do
     {:ok, manifest} =
       Ash.Info.Manifest.generate(otp_app: otp_app, action_entrypoints: entrypoints)
 
-    {:ok, irs} = AshSurface.Ported.AshNames.with_verbatim(fn -> AshSurface.Compiler.compile(manifest) end)
+    {:ok, irs} =
+      AshSurface.Ported.AshNames.with_verbatim(fn -> AshSurface.Compiler.compile(manifest) end)
+
     if is_map(irs), do: Map.values(irs), else: irs
   end
 

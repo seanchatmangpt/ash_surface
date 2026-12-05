@@ -43,7 +43,9 @@ defmodule AshSurface.Errors do
     |> unwrap_errors()
     |> Enum.map(&process(&1, opts, context))
     |> Enum.reject(&is_nil/1)
-    |> Enum.map(&render(&1, formatter, out_formatter, field_names(opts), namer(opts, kernel_formatter)))
+    |> Enum.map(
+      &render(&1, formatter, out_formatter, field_names(opts), namer(opts, kernel_formatter))
+    )
   end
 
   # The error-key formatter is derived from the one `FieldName` kernel (scope, then config):

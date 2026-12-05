@@ -24,7 +24,8 @@ defmodule AshSurface.Ported.Rpc.Rbf.ExposedAndTypeFactsTest do
       [out] = Errors.to_errors(err, show_raised_errors: true)
 
       assert out == %{
-               "message" => "** (AshSurface.Ported.Rpc.Rbf.ExposedAndTypeFactsTest.FieldedError) boom",
+               "message" =>
+                 "** (AshSurface.Ported.Rpc.Rbf.ExposedAndTypeFactsTest.FieldedError) boom",
                "shortMessage" => "Unknown error",
                "type" => "unknown_error",
                "vars" => %{},

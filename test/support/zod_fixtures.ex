@@ -121,7 +121,10 @@ defmodule AshSurface.ZodFixtures.Harness do
   def artifact! do
     Application.put_env(@otp_app, :ash_domains, [AshSurface.ZodFixtures.Domain])
     {:ok, manifest} = Ash.Info.Manifest.generate(otp_app: @otp_app)
-    {:ok, irs} = AshSurface.Ported.AshNames.with_verbatim(fn -> AshSurface.Compiler.compile(manifest) end)
+
+    {:ok, irs} =
+      AshSurface.Ported.AshNames.with_verbatim(fn -> AshSurface.Compiler.compile(manifest) end)
+
     {:ok, artifacts, _meta} = AshSurface.Projectors.JS.project_ir(irs)
     Map.fetch!(artifacts, "ash_surface_client.mjs")
   end

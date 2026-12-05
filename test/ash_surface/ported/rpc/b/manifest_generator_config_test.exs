@@ -69,6 +69,7 @@ defmodule AshSurface.Ported.Rpc.B.ManifestGeneratorConfigTest do
         :zod_infer_types,
         :show_policy_breakdowns
       ]
+
       snap = for k <- keys, do: {k, Application.fetch_env(:ash_surface, k)}
 
       on_exit(fn ->

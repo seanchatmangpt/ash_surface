@@ -23,8 +23,10 @@ defmodule AshSurface.DwellTest do
     t = Dwell.issue("a", @secret, 1_000)
     assert Dwell.verify(t, "other", 5_000, 1_500) == {:error, :forged}
     [v, _ms, id, sig] = String.split(t, ".")
+
     assert Dwell.verify(Enum.join([v, "0", id, sig], "."), @secret, 5_000, 1_500) ==
              {:error, :forged}
+
     assert Dwell.verify("garbage", @secret, 5_000, 1_500) == {:error, :forged}
   end
 
@@ -87,6 +89,7 @@ defmodule AshSurface.DwellTest do
       tb = Dwell.issue("b", @secret, 1_000)
       [v, ms, _id, sig] = String.split(ta, ".")
       [_, _, idb, _] = String.split(tb, ".")
+
       assert Dwell.verify(Enum.join([v, ms, idb, sig], "."), @secret, 5_000, 1_500) ==
                {:error, :forged}
     end
@@ -95,10 +98,13 @@ defmodule AshSurface.DwellTest do
       t = Dwell.issue("a", @secret, 1_000)
       [v, ms, id, sig] = String.split(t, ".")
       join = &Enum.join(&1, ".")
+
       assert Dwell.verify(join.([v, ms, id, binary_part(sig, 0, 63)]), @secret, 5_000, 0) ==
                {:error, :forged}
+
       assert Dwell.verify(join.([v, ms, id, String.upcase(sig)]), @secret, 5_000, 0) ==
                {:error, :forged}
+
       assert Dwell.verify(join.([v, ms, id, sig <> "0"]), @secret, 5_000, 0) == {:error, :forged}
       assert Dwell.verify(t <> ".x", @secret, 5_000, 0) == {:error, :forged}
     end

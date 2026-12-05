@@ -56,7 +56,8 @@ defmodule AshSurface.DivergenceClose.FormatterScopeErrorsTasksTest do
 
   # error maps are string-keyed; structural keys follow the scope (pascal: "Fields")
   defp get(e, key) do
-    Map.get(e, key) || Map.get(e, Macro.camelize(key)) || Map.get(e, String.upcase(key)) || flunk("no #{key} in #{inspect(e)}")
+    Map.get(e, key) || Map.get(e, Macro.camelize(key)) || Map.get(e, String.upcase(key)) ||
+      flunk("no #{key} in #{inspect(e)}")
   end
 
   setup_all do
@@ -95,7 +96,13 @@ defmodule AshSurface.DivergenceClose.FormatterScopeErrorsTasksTest do
     test "path is resource-bound at every depth; default camel unchanged outside scope", %{r: r} do
       FieldName.with_formatter(:pascal_case, fn ->
         e = errs(r, :url_id, [:a_1, :a_1, :is_active?, 3])
-        assert get(e, "path") == [FieldName.wire(r, :a_1), FieldName.wire(r, :a_1), "IsActive?", 3]
+
+        assert get(e, "path") == [
+                 FieldName.wire(r, :a_1),
+                 FieldName.wire(r, :a_1),
+                 "IsActive?",
+                 3
+               ]
       end)
 
       assert get(errs(r, :url_id), "fields") == ["urlId"]
@@ -144,7 +151,8 @@ defmodule AshSurface.DivergenceClose.FormatterScopeErrorsTasksTest do
 
       FieldName.with_formatter(:pascal_case, fn ->
         assert Task.Supervisor.async(sup, fn ->
-                 {FieldName.scoped_formatter(), Task.async(&FieldName.output_formatter/0) |> Task.await()}
+                 {FieldName.scoped_formatter(),
+                  Task.async(&FieldName.output_formatter/0) |> Task.await()}
                end)
                |> Task.await() == {:pascal_case, :pascal_case}
       end)
@@ -170,7 +178,13 @@ defmodule AshSurface.DivergenceClose.FormatterScopeErrorsTasksTest do
       {owner, ref} =
         spawn_monitor(fn ->
           FieldName.with_formatter(:snake_case, fn ->
-            t = Task.async(fn -> receive do :go -> FieldName.scoped_formatter() end end)
+            t =
+              Task.async(fn ->
+                receive do
+                  :go -> FieldName.scoped_formatter()
+                end
+              end)
+
             send(parent, {:child, t.pid})
             exit(:crash)
           end)
@@ -276,11 +290,16 @@ defmodule AshSurface.DivergenceClose.FormatterScopeErrorsTasksTest do
         base = %{"action" => "list_todos", "fields" => ["id"]}
         assert {:ok, _} = Rpc.parse(Map.put(base, "sort", "-created_at"))
         assert unknown?(Rpc.parse(Map.put(base, "sort", "-createdAt")))
-        assert {:ok, _} = Rpc.parse(Map.put(base, "filter", %{"created_at" => %{"isNil" => false}}))
+
+        assert {:ok, _} =
+                 Rpc.parse(Map.put(base, "filter", %{"created_at" => %{"isNil" => false}}))
+
         assert unknown?(Rpc.parse(Map.put(base, "filter", %{"createdAt" => %{"isNil" => false}})))
 
         assert unknown?(
-                 Rpc.parse(Map.put(base, "filter", %{"and" => [%{"createdAt" => %{"isNil" => false}}]}))
+                 Rpc.parse(
+                   Map.put(base, "filter", %{"and" => [%{"createdAt" => %{"isNil" => false}}]})
+                 )
                )
       end)
     end

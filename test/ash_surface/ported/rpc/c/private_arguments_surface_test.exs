@@ -63,6 +63,7 @@ defmodule AshSurface.Ported.Rpc.C.PrivateArgumentsSurfaceTest do
 
       assert request.input.user_id == "u1"
       refute Map.has_key?(request.input, :internal_tracking_id)
+
       # reference parity (input_formatter.ex identical): unknown client key is passed through untouched;
       # Ash drops/refuses it at execution, which is out of scope for the non-actuating port
       assert request.input["internalTrackingId"] == "z"
@@ -84,7 +85,8 @@ defmodule AshSurface.Ported.Rpc.C.PrivateArgumentsSurfaceTest do
 
       json = AshSurface.Manifest.ActionManifest.to_json(built)
 
-      for private <- ~w(internalTrackingId internal_tracking_id internalAuditMode bypassValidation) do
+      for private <-
+            ~w(internalTrackingId internal_tracking_id internalAuditMode bypassValidation) do
         refute json =~ private
       end
     end

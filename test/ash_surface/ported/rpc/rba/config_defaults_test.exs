@@ -4,7 +4,13 @@ defmodule AshSurface.Ported.Rpc.Rba.ConfigDefaultsTest do
 
   alias AshSurface.Config
 
-  @keys [:always_regenerate, :not_found_error?, :typed_controller_mode, :phoenix_import_path, :run_endpoint]
+  @keys [
+    :always_regenerate,
+    :not_found_error?,
+    :typed_controller_mode,
+    :phoenix_import_path,
+    :run_endpoint
+  ]
 
   setup do
     snap = for k <- @keys, do: {k, Application.fetch_env(:ash_surface, k)}

@@ -238,7 +238,9 @@ defmodule AshSurface.Projectors.ARIA do
       downcased
     else
       raise ArgumentError,
-            "invalid delegated live politeness " <> inspect(delegated) <> "; " <>
+            "invalid delegated live politeness " <>
+              inspect(delegated) <>
+              "; " <>
               "expected one of " <> inspect(@politeness)
     end
   end
@@ -281,12 +283,16 @@ defmodule AshSurface.Projectors.ARIA do
     case fact(entry, "name") || fact(entry, "field") do
       name when not (is_nil(name) or is_binary(name) or is_atom(name) or is_number(name)) ->
         raise ArgumentError,
-              "unnamed list-form aria input " <> inspect(entry) <> "; " <>
+              "unnamed list-form aria input " <>
+                inspect(entry) <>
+                "; " <>
                 "every input carries a \"name\" (or \"field\") fact"
 
       nil ->
         raise ArgumentError,
-              "unnamed list-form aria input " <> inspect(entry) <> "; " <>
+              "unnamed list-form aria input " <>
+                inspect(entry) <>
+                "; " <>
                 "every input carries a \"name\" (or \"field\") fact"
 
       name ->

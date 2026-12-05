@@ -685,7 +685,8 @@ defmodule AshSurface.Projectors.JS.Inference do
     key = keyset_page(elem_t, n)
 
     if opt? do
-      "ConditionalPaginatedResultMixed<Page, Array<" <> elem_t <> ">, " <> off <> ", " <> key <> ">"
+      "ConditionalPaginatedResultMixed<Page, Array<" <>
+        elem_t <> ">, " <> off <> ", " <> key <> ">"
     else
       "[InferPaginationType<Page>] extends [never] ? " <>
         off <>

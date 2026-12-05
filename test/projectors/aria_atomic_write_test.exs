@@ -13,7 +13,10 @@ defmodule AshSurface.Projectors.ARIAAtomicWriteTest do
 
   test "emits the contract and leaves only the final file", %{tmp_dir: dir} do
     target = Path.join(dir, "out")
-    assert {:ok, contract, %{emitted: "ash_surface_aria.json"}} = ARIA.project_ir(ir(), target_dir: target)
+
+    assert {:ok, contract, %{emitted: "ash_surface_aria.json"}} =
+             ARIA.project_ir(ir(), target_dir: target)
+
     assert File.ls!(target) == ["ash_surface_aria.json"]
     assert File.read!(Path.join(target, "ash_surface_aria.json")) == ARIA.to_json(contract)
   end

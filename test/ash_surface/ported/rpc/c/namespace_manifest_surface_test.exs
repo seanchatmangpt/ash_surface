@@ -342,10 +342,14 @@ defmodule AshSurface.Ported.Rpc.C.NamespaceManifestSurfaceTest do
     test "entry namespace beats the resource-level namespace; atoms are stringified", %{
       manifest: m
     } do
-      [over] = build(m, [E.entry(:list_settings, Scoped, :read, namespace: "override")])["actions"]
+      [over] =
+        build(m, [E.entry(:list_settings, Scoped, :read, namespace: "override")])["actions"]
+
       assert over["namespace"] == "override"
 
-      [atom_ns] = build(m, [E.entry(:list_settings, Scoped, :read, namespace: :atomic)])["actions"]
+      [atom_ns] =
+        build(m, [E.entry(:list_settings, Scoped, :read, namespace: :atomic)])["actions"]
+
       assert atom_ns["namespace"] == "atomic"
 
       [inherited] = build(m, [E.entry(:list_settings, Scoped, :read)])["actions"]

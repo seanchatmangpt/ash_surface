@@ -51,12 +51,14 @@ defmodule AshSurface.Ported.Rpc.RunAction.ExoticTypeFactsTest do
   test "vector fragment under zod: number arrays accepted, strings and mixed arrays rejected" do
     f = frag(Ash.Type.Vector, dimensions: 3)
     assert f == "z.array(z.number())"
+
     assert zod_verdicts(f, [[1, 2, 3], [], [0.5], "abc", [1, "2"], nil, %{}, 7]) ==
              [true, true, true, false, false, false, false, false]
   end
 
   test "ltree fragment under zod: dotted string or label array accepted, numbers rejected" do
     f = frag(AshPostgres.Ltree, [])
+
     assert zod_verdicts(f, ["a.b.c", ["a", "b"], 1, [1], nil, %{}]) ==
              [true, true, false, false, false, false]
   end
@@ -67,6 +69,7 @@ defmodule AshSurface.Ported.Rpc.RunAction.ExoticTypeFactsTest do
           {Ash.Type.Tuple, fields: [a: [type: :string], b: [type: :integer]]}
         ] do
       {t, c} = type
+
       assert zod_verdicts(frag(t, c), [%{"a" => 1}, %{}, "x", 3, nil]) ==
                [true, true, false, false, false]
     end
@@ -81,6 +84,7 @@ defmodule AshSurface.Ported.Rpc.RunAction.ExoticTypeFactsTest do
 
     f = ZodType.fragment(a.definition)
     assert f == "z.array(z.number().int().min(1).max(5))"
+
     assert zod_verdicts(f, [[1, 5], [], [0], [6], [1.5], ["1"]]) ==
              [true, true, false, false, false, false]
   end

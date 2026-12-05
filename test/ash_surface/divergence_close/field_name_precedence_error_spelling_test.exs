@@ -66,7 +66,7 @@ defmodule AshSurface.DivergenceClose.FieldNamePrecedenceErrorSpellingTest do
 
       assert FieldName.wire(r, :a_x?) == "aX"
       # callback present: the DSL entry for an unlisted field is NOT consulted
-# RBS (disclosed): reference parity, a trailing `?` is kept (ash_typescript helpers.ex:25-30,73).
+      # RBS (disclosed): reference parity, a trailing `?` is kept (ash_typescript helpers.ex:25-30,73).
       assert FieldName.wire(r, :done?) == "done?"
       assert FieldName.format_field_for_client(:done?, r, :camel_case) == "done?"
     end

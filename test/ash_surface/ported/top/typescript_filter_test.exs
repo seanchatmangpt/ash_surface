@@ -61,7 +61,16 @@ defmodule AshSurface.Ported.Top.TypescriptFilterTest do
     end
 
     test "surface keys pass through unchanged; unknown operators are refused" do
-      for key <- ["contains", "starts_with", "ends_with", "has", "has_any", "related", "eq", "gte"] do
+      for key <- [
+            "contains",
+            "starts_with",
+            "ends_with",
+            "has",
+            "has_any",
+            "related",
+            "eq",
+            "gte"
+          ] do
         assert FilterSchema.operator_key(key) == {:ok, key}
       end
 

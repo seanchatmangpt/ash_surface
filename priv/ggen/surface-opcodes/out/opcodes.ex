@@ -5,62 +5,58 @@ defmodule AshSurface.Generated.Opcodes do
   # Node Kind Opcodes (u16)
 
   @spec node_canvas_root() :: non_neg_integer()
-  def node_canvas_root(), do: 1
+  def node_canvas_root, do: 1
 
   @spec node_alert_container() :: non_neg_integer()
-  def node_alert_container(), do: 2
+  def node_alert_container, do: 2
 
   @spec node_scalar_row() :: non_neg_integer()
-  def node_scalar_row(), do: 3
+  def node_scalar_row, do: 3
 
   @spec node_intent_trigger() :: non_neg_integer()
-  def node_intent_trigger(), do: 4
-
+  def node_intent_trigger, do: 4
 
   # W3C WAI-ARIA Opcodes (u16)
 
   @spec aria_generic_container() :: non_neg_integer()
-  def aria_generic_container(), do: 0
+  def aria_generic_container, do: 0
 
   @spec aria_status_off() :: non_neg_integer()
-  def aria_status_off(), do: 1
+  def aria_status_off, do: 1
 
   @spec aria_alert_assertive() :: non_neg_integer()
-  def aria_alert_assertive(), do: 2
+  def aria_alert_assertive, do: 2
 
   @spec aria_definition() :: non_neg_integer()
-  def aria_definition(), do: 3
+  def aria_definition, do: 3
 
   @spec aria_button() :: non_neg_integer()
-  def aria_button(), do: 4
-
+  def aria_button, do: 4
 
   # Style Preset IDs (u16)
 
   @spec style_dead_black() :: non_neg_integer()
-  def style_dead_black(), do: 0
+  def style_dead_black, do: 0
 
   @spec style_t0_annunciator() :: non_neg_integer()
-  def style_t0_annunciator(), do: 1
+  def style_t0_annunciator, do: 1
 
   @spec style_t0_scalar_meta() :: non_neg_integer()
-  def style_t0_scalar_meta(), do: 2
+  def style_t0_scalar_meta, do: 2
 
   @spec style_intent_confirm() :: non_neg_integer()
-  def style_intent_confirm(), do: 3
-
+  def style_intent_confirm, do: 3
 
   # Gated Intent Opcodes & Policy Floors
 
   @spec intent_none() :: {non_neg_integer(), non_neg_integer(), 0 | 1}
-  def intent_none(), do: { 0, 0, 0 }
+  def intent_none, do: {0, 0, 0}
 
   @spec intent_ack_t0_wire() :: {non_neg_integer(), non_neg_integer(), 0 | 1}
-  def intent_ack_t0_wire(), do: { 773, 3000, 1 }
+  def intent_ack_t0_wire, do: {773, 3000, 1}
 
   @spec intent_art14_approve() :: {non_neg_integer(), non_neg_integer(), 0 | 1}
-  def intent_art14_approve(), do: { 774, 5000, 1 }
-
+  def intent_art14_approve, do: {774, 5000, 1}
 
   @doc """
   Packs a single 64-byte cache-line-aligned AodSurfaceRow binary record.

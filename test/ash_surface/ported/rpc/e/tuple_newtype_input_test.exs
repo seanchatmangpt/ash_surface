@@ -255,6 +255,7 @@ defmodule AshSurface.Ported.Rpc.E.TupleNewtypeInputTest do
       ]
 
       assert FieldExtractor.normalize_for_extraction({7, 8, 9}, template) == %{a: 7, b: 8, c: 9}
+
       assert FieldExtractor.normalize_for_extraction({7, 8, 9}, [%{field_name: :c, index: 2}]) ==
                %{c: 9}
 

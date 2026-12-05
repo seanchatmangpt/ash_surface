@@ -34,7 +34,9 @@ defmodule AshSurface.Ported.Top.CustomTypesTest do
       assert function_exported?(PriorityScore, :cast_stored, 2)
       assert function_exported?(PriorityScore, :dump_to_native, 2)
       assert function_exported?(PriorityScore, :storage_type, 1)
-      assert AshSurface.Compiler.TypeFacts.analyze(PriorityScore).definition["type"]["kind"] == "unknown"
+
+      assert AshSurface.Compiler.TypeFacts.analyze(PriorityScore).definition["type"]["kind"] ==
+               "unknown"
     end
 
     test "complex custom type has typescript callbacks" do

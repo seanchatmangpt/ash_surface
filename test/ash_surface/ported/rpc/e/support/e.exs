@@ -39,7 +39,10 @@ defmodule AshSurface.Ported.E do
     app = :"ash_surface_t12_#{System.unique_integer([:positive])}"
     Application.put_env(app, :ash_domains, List.wrap(domains))
     {:ok, manifest} = Ash.Info.Manifest.generate(otp_app: app)
-    {:ok, irs} = AshSurface.Ported.AshNames.with_verbatim(fn -> AshSurface.Compiler.compile(manifest) end)
+
+    {:ok, irs} =
+      AshSurface.Ported.AshNames.with_verbatim(fn -> AshSurface.Compiler.compile(manifest) end)
+
     if is_map(irs), do: Map.values(irs), else: irs
   end
 

@@ -27,7 +27,9 @@ defmodule AshSurface.Projector.ExpoClientTest do
   # Shipped runtime modules the emitted client imports by relative path; they
   # live in priv/static and are copied beside the artifacts by the consumer.
   @runtime_modules ~w(ash_surface_runtime.mjs ash_surface_http_transport.mjs ash_surface_channel_transport.mjs)
-  @tmp_dir AshSurface.TestTmp.scoped(Path.expand("../../../_build/test/projector_expo_client", __DIR__))
+  @tmp_dir AshSurface.TestTmp.scoped(
+             Path.expand("../../../_build/test/projector_expo_client", __DIR__)
+           )
 
   setup do
     File.rm_rf!(@tmp_dir)

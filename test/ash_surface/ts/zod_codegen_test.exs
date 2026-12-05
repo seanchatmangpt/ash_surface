@@ -23,7 +23,9 @@ defmodule AshSurface.TS.ZodCodegenTest do
 
   test "every emitted schema expression passes ZodGuard.admit/1", %{artifact: a} do
     exprs =
-      Regex.scan(~r/export const \w+_schema = (z\.object\((?:(?!export const).)*?\)\.passthrough\(\));/s, a,
+      Regex.scan(
+        ~r/export const \w+_schema = (z\.object\((?:(?!export const).)*?\)\.passthrough\(\));/s,
+        a,
         capture: :all_but_first
       )
       |> List.flatten()

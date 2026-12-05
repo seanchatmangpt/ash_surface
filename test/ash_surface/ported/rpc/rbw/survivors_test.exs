@@ -159,7 +159,12 @@ defmodule AshSurface.Ported.Rpc.Rbw.SurvivorsTest do
     assert out["short_message"] == "Unknown error"
     assert out["message"] == "kaboom"
 
-    [raised] = Errors.to_errors(%RuntimeError{message: "boom"}, show_raised_errors: true, formatter: :snake_case)
+    [raised] =
+      Errors.to_errors(%RuntimeError{message: "boom"},
+        show_raised_errors: true,
+        formatter: :snake_case
+      )
+
     assert raised["short_message"] == "Unknown error"
     assert raised["message"] == "** (RuntimeError) boom"
   end

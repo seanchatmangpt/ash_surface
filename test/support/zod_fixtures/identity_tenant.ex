@@ -27,7 +27,10 @@ defmodule AshSurface.ZodFixtures.IdentityTenant.Account do
   end
 
   identities do
-    identity(:unique_email, [:email], pre_check_with: AshSurface.ZodFixtures.IdentityTenant.Domain)
+    identity(:unique_email, [:email],
+      pre_check_with: AshSurface.ZodFixtures.IdentityTenant.Domain
+    )
+
     identity(:org_handle, [:org, :handle],
       pre_check_with: AshSurface.ZodFixtures.IdentityTenant.Domain
     )

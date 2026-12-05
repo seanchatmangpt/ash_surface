@@ -460,7 +460,9 @@ defmodule AshSurface.RuntimeParity.RequestedFieldsProcessorTypedStructsTest do
     setup do
       m = AshSurface.Ported.RFP.manifest()
       res = Ash.Info.Manifest.get_resource!(Compat.resource_lookup(m), AshSurface.Ported.Todo)
-      type = Ash.Info.Manifest.get_type(Compat.type_lookup(m), res.fields[:statistics].type.module)
+
+      type =
+        Ash.Info.Manifest.get_type(Compat.type_lookup(m), res.fields[:statistics].type.module)
 
       ctx = %{manifest: m, enable_filter?: true, enable_sort?: true, load_restrictions: :none}
       {:ok, type: type, ctx: ctx}

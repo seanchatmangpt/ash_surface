@@ -152,7 +152,10 @@ defmodule AshSurface.Ported.Rpc.Rak.PipelineScopedGetByTest do
     end
 
     test "global, unknown-strategy and non-map yield no tenant parameter" do
-      assert IdentitySchema.render_tenant_schema(%{"strategy" => "attribute", "global?" => true}, true) ==
+      assert IdentitySchema.render_tenant_schema(
+               %{"strategy" => "attribute", "global?" => true},
+               true
+             ) ==
                {:ok, nil}
 
       assert IdentitySchema.render_tenant_schema(%{"strategy" => nil}, true) == {:ok, nil}

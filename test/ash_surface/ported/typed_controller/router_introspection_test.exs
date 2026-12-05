@@ -301,6 +301,7 @@ defmodule AshSurface.Ported.TypedController.RouterIntrospectionTest do
   defmodule AlphaZetaRouter do
     use Phoenix.Router
     alias AshSurface.Ported.TypedController.RouterIntrospectionTest.SegCtl, as: S
+
     scope "/alpha", as: :alpha do
       get("/auth", S, :auth)
     end
@@ -313,6 +314,7 @@ defmodule AshSurface.Ported.TypedController.RouterIntrospectionTest do
   defmodule SharedCharRouter do
     use Phoenix.Router
     alias AshSurface.Ported.TypedController.RouterIntrospectionTest.SegCtl, as: S
+
     scope "/ab", as: :ab do
       get("/auth", S, :auth)
     end
@@ -335,6 +337,7 @@ defmodule AshSurface.Ported.TypedController.RouterIntrospectionTest do
   defmodule SuffixOfRouter do
     use Phoenix.Router
     alias AshSurface.Ported.TypedController.RouterIntrospectionTest.SegCtl, as: S
+
     scope "/p", as: :p do
       get("/auth", S, :auth)
     end
@@ -347,6 +350,7 @@ defmodule AshSurface.Ported.TypedController.RouterIntrospectionTest do
   defmodule IdenticalPathRouter do
     use Phoenix.Router
     alias AshSurface.Ported.TypedController.RouterIntrospectionTest.SegCtl, as: S
+
     scope "/same", as: :one do
       get("/auth", S, :auth)
     end
@@ -359,6 +363,7 @@ defmodule AshSurface.Ported.TypedController.RouterIntrospectionTest do
   defmodule TrailingParamRouter do
     use Phoenix.Router
     alias AshSurface.Ported.TypedController.RouterIntrospectionTest.SegCtl, as: S
+
     scope "/alpha/", as: :alpha do
       get("/:id/auth/", S, :auth)
     end
@@ -371,6 +376,7 @@ defmodule AshSurface.Ported.TypedController.RouterIntrospectionTest do
   defmodule NestedAsRouter do
     use Phoenix.Router
     alias AshSurface.Ported.TypedController.RouterIntrospectionTest.SegCtl, as: S
+
     scope "/api", as: :api do
       scope "/auth", as: :auth do
         get("/auth", S, :auth)

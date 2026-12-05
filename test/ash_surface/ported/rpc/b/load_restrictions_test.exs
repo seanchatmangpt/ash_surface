@@ -295,7 +295,10 @@ defmodule AshSurface.Ported.Rpc.B.LoadRestrictionsTest do
       assert Enum.any?(Code.compile_quoted(quoted), &match?({^mod, _}, &1))
 
       both = %{action: :read, allowed_loads: [:a], denied_loads: [:b]}
-      assert {:error, refusals} = AshSurface.Resource.Validator.validate(%{resource: mod, surface: [both]})
+
+      assert {:error, refusals} =
+               AshSurface.Resource.Validator.validate(%{resource: mod, surface: [both]})
+
       assert "allowed_and_denied_loads_conflict" in Enum.map(refusals, & &1.code)
 
       only_allowed = %{action: :read, allowed_loads: [:a]}

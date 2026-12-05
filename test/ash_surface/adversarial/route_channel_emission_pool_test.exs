@@ -40,6 +40,7 @@ defmodule AshSurface.Adversarial.RouteChannelEmissionPoolTest do
   for {declared, client} <- @literals do
     test "P1 literal #{declared} -> #{client} (body)" do
       {:ok, [b]} = RouteSchema.build([route([str(unquote(declared))])])
+
       assert b["body"] =~ ~s(#{unquote(client)}:) or b["body"] =~ ~s("#{unquote(client)}":),
              "#{unquote(declared)}: expected #{unquote(client)} in #{b["body"]}"
     end
@@ -47,7 +48,12 @@ defmodule AshSurface.Adversarial.RouteChannelEmissionPoolTest do
     test "P2 literal #{declared} -> #{client} (query + path param)" do
       {:ok, [q]} =
         RouteSchema.build([
-          %{"name" => "t", "method" => "get", "path" => "/t", "arguments" => [str(unquote(declared))]}
+          %{
+            "name" => "t",
+            "method" => "get",
+            "path" => "/t",
+            "arguments" => [str(unquote(declared))]
+          }
         ])
 
       assert q["query"] =~ ~s(#{unquote(client)}:) or q["query"] =~ ~s("#{unquote(client)}":)
@@ -57,7 +63,12 @@ defmodule AshSurface.Adversarial.RouteChannelEmissionPoolTest do
   test "P3 path param keeps URL template verbatim, params key emitted" do
     {:ok, [b]} =
       RouteSchema.build([
-        %{"name" => "t", "method" => "get", "path" => "/t/:HTTP_code", "arguments" => [str("HTTP_code")]}
+        %{
+          "name" => "t",
+          "method" => "get",
+          "path" => "/t/:HTTP_code",
+          "arguments" => [str("HTTP_code")]
+        }
       ])
 
     assert b["path"] == "/t/:HTTP_code"

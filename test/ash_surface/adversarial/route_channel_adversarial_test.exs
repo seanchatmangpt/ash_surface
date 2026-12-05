@@ -204,7 +204,9 @@ defmodule AshSurface.Adversarial.RouteChannelTest do
             %{"name" => "t", "method" => "post", "path" => "/t", "arguments" => [str(declared)]}
           ])
 
-        assert b["body"] =~ "#{client}:" or b["body"] =~ ~s("#{client}":), "#{declared}: expected key #{client} in #{b["body"]}"
+        assert b["body"] =~ "#{client}:" or b["body"] =~ ~s("#{client}":),
+               "#{declared}: expected key #{client} in #{b["body"]}"
+
         assert ref_emit(declared) == client
       end
 

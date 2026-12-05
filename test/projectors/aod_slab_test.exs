@@ -21,7 +21,7 @@ defmodule AshSurface.Projectors.AodSlabTest do
   describe "codegen-dependent" do
     setup :skip_if_no_codegen
 
-    @tag skip: (if @codegen_missing, do: @skip_msg, else: false)
+    @tag skip: if(@codegen_missing, do: @skip_msg, else: false)
     test "art14 approve intent yields passkey byte 1 and dwell 5000" do
       {intent_op, dwell, passkey} = @opcodes.intent_art14_approve()
 
@@ -33,13 +33,16 @@ defmodule AshSurface.Projectors.AodSlabTest do
 
       # row 1 is the record (row 0 is the manifest root)
       <<_root::binary-size(64), row::binary-size(64), _::binary>> = bin
-      <<_::binary-size(16), dwell_bytes::little-unsigned-32, passkey_byte::unsigned-8, _::binary>> = row
+
+      <<_::binary-size(16), dwell_bytes::little-unsigned-32, passkey_byte::unsigned-8, _::binary>> =
+        row
+
       assert dwell_bytes == 5000
       assert passkey_byte == 1
       assert binary_part(row, 20, 1) == <<1>>
     end
 
-    @tag skip: (if @codegen_missing, do: @skip_msg, else: false)
+    @tag skip: if(@codegen_missing, do: @skip_msg, else: false)
     test "empty records yield exactly one 64-byte canvas_root row" do
       assert {:ok, %{surface_opcode: 0x0001, slab: bin, row_count: 1}} =
                AodSlab.project(slab([]), sealer: identity_sealer())
@@ -50,7 +53,7 @@ defmodule AshSurface.Projectors.AodSlabTest do
       assert parent == -1
     end
 
-    @tag skip: (if @codegen_missing, do: @skip_msg, else: false)
+    @tag skip: if(@codegen_missing, do: @skip_msg, else: false)
     test "populated records yield flat pre-order tree with earlier parents" do
       records = [%{children: [%{}, %{}]}, %{}]
 
@@ -103,14 +106,17 @@ defmodule AshSurface.Projectors.AodSlabTest do
     refute match?({:error, {:witness_too_short, _}}, result)
   end
 
-  @tag skip: (if @codegen_missing, do: @skip_msg, else: false)
+  @tag skip: if(@codegen_missing, do: @skip_msg, else: false)
   test "project/1 with a single-row slab surfaces witness_too_short" do
     assert {:error, {:witness_too_short, 64}} = AodSlab.project(slab([]))
   end
 
   test "oversized raw_scalar_bytes is refused, not truncated" do
     records = [%{raw_scalar_bytes: :binary.copy(<<7>>, 33)}]
-    assert_raise ArgumentError, fn -> AodSlab.project(slab(records), sealer: identity_sealer()) end
+
+    assert_raise ArgumentError, fn ->
+      AodSlab.project(slab(records), sealer: identity_sealer())
+    end
   end
 
   test "scalar_tag and scalar_u64 are packed at offsets 21 and 24" do
@@ -152,7 +158,10 @@ defmodule AshSurface.Projectors.AodSlabTest do
     assert files != []
 
     hits =
-      for f <- files, t <- tokens, String.contains?(File.read!(f), t), do: {Path.relative_to(f, root), t}
+      for f <- files,
+          t <- tokens,
+          String.contains?(File.read!(f), t),
+          do: {Path.relative_to(f, root), t}
 
     assert hits == []
   end

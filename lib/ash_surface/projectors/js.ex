@@ -584,7 +584,7 @@ defmodule AshSurface.Projectors.JS do
       Enum.map_join(endpoints, ",\n", fn {key, value} ->
         indent(2) <>
           (key |> to_string() |> String.replace_suffix("_endpoint", "")) <>
-            ": " <> to_string(js_string(value))
+          ": " <> to_string(js_string(value))
       end)
 
     "/** Endpoints the artifact was generated for (`mix ash_surface.codegen --run-endpoint/--validate-endpoint`). */\n" <>

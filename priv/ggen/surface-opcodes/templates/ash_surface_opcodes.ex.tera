@@ -22,27 +22,23 @@ defmodule AshSurface.Generated.Opcodes do
   # Node Kind Opcodes (u16)
 {% for nk in node_kinds %}
   @spec {{ nk.const_name | lower }}() :: non_neg_integer()
-  def {{ nk.const_name | lower }}(), do: {{ nk.opcode }}
+  def {{ nk.const_name | lower }}, do: {{ nk.opcode }}
 {% endfor %}
-
   # W3C WAI-ARIA Opcodes (u16)
 {% for ar in aria_roles %}
   @spec {{ ar.const_name | lower }}() :: non_neg_integer()
-  def {{ ar.const_name | lower }}(), do: {{ ar.opcode }}
+  def {{ ar.const_name | lower }}, do: {{ ar.opcode }}
 {% endfor %}
-
   # Style Preset IDs (u16)
 {% for sp in style_presets %}
   @spec {{ sp.const_name | lower }}() :: non_neg_integer()
-  def {{ sp.const_name | lower }}(), do: {{ sp.preset_id }}
+  def {{ sp.const_name | lower }}, do: {{ sp.preset_id }}
 {% endfor %}
-
   # Gated Intent Opcodes & Policy Floors
 {% for ib in intent_bindings %}
   @spec {{ ib.const_name | lower }}() :: {non_neg_integer(), non_neg_integer(), 0 | 1}
-  def {{ ib.const_name | lower }}(), do: { {{ ib.opcode }}, {{ ib.dwell_floor_ms }}, {% if ib.passkey_required %}1{% else %}0{% endif %} }
+  def {{ ib.const_name | lower }}, do: {{ "{" }}{{ ib.opcode }}, {{ ib.dwell_floor_ms }}, {% if ib.passkey_required %}1{% else %}0{% endif %}{{ "}" }}
 {% endfor %}
-
   @doc """
   Packs a single 64-byte cache-line-aligned AodSurfaceRow binary record.
   Layout (little-endian, 64 bytes exact):

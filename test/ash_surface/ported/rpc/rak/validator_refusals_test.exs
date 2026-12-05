@@ -60,7 +60,7 @@ defmodule AshSurface.Ported.Rpc.Rak.ValidatorRefusalsTest do
 
     assert {:error, refusals} = result
     assert Enum.map(refusals, & &1.code) == List.duplicate("duplicate_action_projection", 2)
-    assert Enum.map(refusals, & &1.detail =~ ":create") == [true, false]
+    assert Enum.map(refusals, &(&1.detail =~ ":create")) == [true, false]
   end
 
   test "unknown action is refused as not in the public set", %{resource: r} do

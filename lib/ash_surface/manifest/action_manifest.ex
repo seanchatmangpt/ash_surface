@@ -51,7 +51,11 @@ defmodule AshSurface.Manifest.ActionManifest do
       |> Map.new(fn resource -> {short(resource), resource_entry(handle, resource)} end)
 
     namespaces =
-      actions |> Enum.map(& &1["namespace"]) |> Enum.reject(&is_nil/1) |> Enum.uniq() |> Enum.sort()
+      actions
+      |> Enum.map(& &1["namespace"])
+      |> Enum.reject(&is_nil/1)
+      |> Enum.uniq()
+      |> Enum.sort()
 
     base = %{
       "version" => @version,

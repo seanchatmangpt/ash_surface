@@ -111,7 +111,11 @@ defmodule AshSurface.Ported.RpcRunActionUntypedMapsSurfaceTest do
       ty = Ash.Info.Manifest.Generator.TypeResolver.resolve(Ash.Type.Map, [])
       v = %{"a_b" => %{c_d: [%{e_f: 1}]}, some_key: 1}
 
-      for {formatter, {wrapper, data_key}} <- [camel_case: {"customData", "data"}, snake_case: {"custom_data", "data"}, pascal_case: {"CustomData", "Data"}] do
+      for {formatter, {wrapper, data_key}} <- [
+            camel_case: {"customData", "data"},
+            snake_case: {"custom_data", "data"},
+            pascal_case: {"CustomData", "Data"}
+          ] do
         for dir <- [:input, :output] do
           assert ValueFormatter.format(v, ty, [], formatter, dir, lookups) == v
         end
@@ -126,9 +130,14 @@ defmodule AshSurface.Ported.RpcRunActionUntypedMapsSurfaceTest do
     end
 
     test "nil custom_data stays nil and empty map stays empty" do
-      r1 = Rpc.run(%{"action" => "list_todos", "fields" => ["customData"]}, [todo(custom_data: nil)])
+      r1 =
+        Rpc.run(%{"action" => "list_todos", "fields" => ["customData"]}, [todo(custom_data: nil)])
+
       assert r1["data"] == [%{"customData" => nil}]
-      r2 = Rpc.run(%{"action" => "list_todos", "fields" => ["customData"]}, [todo(custom_data: %{})])
+
+      r2 =
+        Rpc.run(%{"action" => "list_todos", "fields" => ["customData"]}, [todo(custom_data: %{})])
+
       assert r2["data"] == [%{"customData" => %{}}]
     end
 

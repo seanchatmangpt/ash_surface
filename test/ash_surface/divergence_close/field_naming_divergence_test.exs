@@ -67,7 +67,8 @@ defmodule AshSurface.DivergenceClose.FieldNamingDivergenceTest do
 
       assert {:ok, [true, true, false, false, false]} =
                T2.node_eval(filter, [
-                 f.("isActive?", "eq", true), # RBS: `?` kept (reference parity)
+                 # RBS: `?` kept (reference parity)
+                 f.("isActive?", "eq", true),
                  f.("line2Text", "contains", "x"),
                  f.("is_active?", "eq", true),
                  f.("isActive", "notEq", true),

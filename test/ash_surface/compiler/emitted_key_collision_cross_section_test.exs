@@ -6,22 +6,30 @@ defmodule AshSurface.Compiler.EmittedKeyCollisionCrossSectionTest do
 
   defmodule CalcDomain do
     use Ash.Domain, validate_config_inclusion?: false
+
     resources do
       resource(AshSurface.Compiler.EmittedKeyCollisionCrossSectionTest.CalcRes)
     end
   end
 
   defmodule CalcRes do
-    use Ash.Resource, domain: CalcDomain, data_layer: Ash.DataLayer.Ets, extensions: [AshSurface.Resource]
+    use Ash.Resource,
+      domain: CalcDomain,
+      data_layer: Ash.DataLayer.Ets,
+      extensions: [AshSurface.Resource]
+
     ets do
       private?(true)
     end
+
     surface do
       type_name("CalcRes")
     end
+
     attributes do
       uuid_primary_key(:id, public?: true)
     end
+
     calculations do
       calculate :c1, :string, expr("x") do
         public?(true)
@@ -29,6 +37,7 @@ defmodule AshSurface.Compiler.EmittedKeyCollisionCrossSectionTest do
         argument(:preFix, :string)
       end
     end
+
     actions do
       defaults([:read])
     end
@@ -36,6 +45,7 @@ defmodule AshSurface.Compiler.EmittedKeyCollisionCrossSectionTest do
 
   defmodule KidDomain do
     use Ash.Domain, validate_config_inclusion?: false
+
     resources do
       resource(AshSurface.Compiler.EmittedKeyCollisionCrossSectionTest.Top)
       resource(AshSurface.Compiler.EmittedKeyCollisionCrossSectionTest.Kid)
@@ -44,9 +54,11 @@ defmodule AshSurface.Compiler.EmittedKeyCollisionCrossSectionTest do
 
   defmodule Kid do
     use Ash.Resource, domain: KidDomain, data_layer: Ash.DataLayer.Ets
+
     ets do
       private?(true)
     end
+
     attributes do
       uuid_primary_key(:id, public?: true)
       attribute(:foo_bar, :string, public?: true)
@@ -56,22 +68,30 @@ defmodule AshSurface.Compiler.EmittedKeyCollisionCrossSectionTest do
   end
 
   defmodule Top do
-    use Ash.Resource, domain: KidDomain, data_layer: Ash.DataLayer.Ets, extensions: [AshSurface.Resource]
+    use Ash.Resource,
+      domain: KidDomain,
+      data_layer: Ash.DataLayer.Ets,
+      extensions: [AshSurface.Resource]
+
     ets do
       private?(true)
     end
+
     surface do
       type_name("Top")
     end
+
     attributes do
       uuid_primary_key(:id, public?: true)
     end
+
     relationships do
       has_many(:kids, AshSurface.Compiler.EmittedKeyCollisionCrossSectionTest.Kid,
         destination_attribute: :top_id,
         public?: true
       )
     end
+
     actions do
       defaults([:read])
     end
@@ -79,6 +99,7 @@ defmodule AshSurface.Compiler.EmittedKeyCollisionCrossSectionTest do
 
   defmodule AggDomain do
     use Ash.Domain, validate_config_inclusion?: false
+
     resources do
       resource(AshSurface.Compiler.EmittedKeyCollisionCrossSectionTest.AggRes)
       resource(AshSurface.Compiler.EmittedKeyCollisionCrossSectionTest.PlainKid)
@@ -87,42 +108,54 @@ defmodule AshSurface.Compiler.EmittedKeyCollisionCrossSectionTest do
 
   defmodule PlainKid do
     use Ash.Resource, domain: AggDomain, data_layer: Ash.DataLayer.Ets
+
     ets do
       private?(true)
     end
+
     attributes do
       uuid_primary_key(:id, public?: true)
       attribute(:agg_res_id, :uuid, public?: true)
       attribute(:foo_bar, :string, public?: true)
     end
+
     relationships do
       has_many(:subs, AshSurface.Compiler.EmittedKeyCollisionCrossSectionTest.PlainKid,
         destination_attribute: :agg_res_id,
         public?: true
       )
     end
+
     aggregates do
       count(:fooBar, :subs, public?: true)
     end
   end
 
   defmodule AggRes do
-    use Ash.Resource, domain: AggDomain, data_layer: Ash.DataLayer.Ets, extensions: [AshSurface.Resource]
+    use Ash.Resource,
+      domain: AggDomain,
+      data_layer: Ash.DataLayer.Ets,
+      extensions: [AshSurface.Resource]
+
     ets do
       private?(true)
     end
+
     surface do
       type_name("AggRes")
     end
+
     attributes do
       uuid_primary_key(:id, public?: true)
     end
+
     relationships do
       has_many(:kids, AshSurface.Compiler.EmittedKeyCollisionCrossSectionTest.PlainKid,
         destination_attribute: :agg_res_id,
         public?: true
       )
     end
+
     actions do
       defaults([:read])
     end
@@ -130,27 +163,36 @@ defmodule AshSurface.Compiler.EmittedKeyCollisionCrossSectionTest do
 
   defmodule IdDomain do
     use Ash.Domain, validate_config_inclusion?: false
+
     resources do
       resource(AshSurface.Compiler.EmittedKeyCollisionCrossSectionTest.IdRes)
     end
   end
 
   defmodule IdRes do
-    use Ash.Resource, domain: IdDomain, data_layer: Ash.DataLayer.Ets, extensions: [AshSurface.Resource]
+    use Ash.Resource,
+      domain: IdDomain,
+      data_layer: Ash.DataLayer.Ets,
+      extensions: [AshSurface.Resource]
+
     ets do
       private?(true)
     end
+
     surface do
       type_name("IdRes")
     end
+
     attributes do
       uuid_primary_key(:id, public?: true)
       attribute(:foo_bar, :string, public?: false)
       attribute(:fooBar, :string, public?: false)
     end
+
     identities do
       identity(:by_foo, [:foo_bar, :fooBar], pre_check_with: IdDomain)
     end
+
     actions do
       defaults([:read])
     end
@@ -158,6 +200,7 @@ defmodule AshSurface.Compiler.EmittedKeyCollisionCrossSectionTest do
 
   defmodule DeepDomain do
     use Ash.Domain, validate_config_inclusion?: false
+
     resources do
       resource(AshSurface.Compiler.EmittedKeyCollisionCrossSectionTest.DeepTop)
       resource(AshSurface.Compiler.EmittedKeyCollisionCrossSectionTest.DeepMid)
@@ -167,9 +210,11 @@ defmodule AshSurface.Compiler.EmittedKeyCollisionCrossSectionTest do
 
   defmodule DeepKid do
     use Ash.Resource, domain: DeepDomain, data_layer: Ash.DataLayer.Ets
+
     ets do
       private?(true)
     end
+
     attributes do
       uuid_primary_key(:id, public?: true)
       attribute(:foo_bar, :string, public?: true)
@@ -180,13 +225,16 @@ defmodule AshSurface.Compiler.EmittedKeyCollisionCrossSectionTest do
 
   defmodule DeepMid do
     use Ash.Resource, domain: DeepDomain, data_layer: Ash.DataLayer.Ets
+
     ets do
       private?(true)
     end
+
     attributes do
       uuid_primary_key(:id, public?: true)
       attribute(:top_id, :uuid, public?: true)
     end
+
     relationships do
       has_many(:kids, AshSurface.Compiler.EmittedKeyCollisionCrossSectionTest.DeepKid,
         destination_attribute: :mid_id,
@@ -196,22 +244,30 @@ defmodule AshSurface.Compiler.EmittedKeyCollisionCrossSectionTest do
   end
 
   defmodule DeepTop do
-    use Ash.Resource, domain: DeepDomain, data_layer: Ash.DataLayer.Ets, extensions: [AshSurface.Resource]
+    use Ash.Resource,
+      domain: DeepDomain,
+      data_layer: Ash.DataLayer.Ets,
+      extensions: [AshSurface.Resource]
+
     ets do
       private?(true)
     end
+
     surface do
       type_name("DeepTop")
     end
+
     attributes do
       uuid_primary_key(:id, public?: true)
     end
+
     relationships do
       has_many(:mids, AshSurface.Compiler.EmittedKeyCollisionCrossSectionTest.DeepMid,
         destination_attribute: :top_id,
         public?: true
       )
     end
+
     actions do
       defaults([:read])
     end

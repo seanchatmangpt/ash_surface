@@ -153,7 +153,12 @@ defmodule AshSurface.Ported.Rpc.C.RpcCompositePrimaryKeyIrSurfaceTest do
     end
 
     test "resource facts: identities and primary key", %{ir: ir} do
-      facts = AshSurface.Compiler.ResourceFacts.build(Setting, Ash.Resource.Info.action(Setting, :by_key))
+      facts =
+        AshSurface.Compiler.ResourceFacts.build(
+          Setting,
+          Ash.Resource.Info.action(Setting, :by_key)
+        )
+
       assert facts.get? == true
       assert facts.primary_key == ["tenantId", "settingKey"]
       assert [%{"name" => "_primary_key", "keys" => keys}] = facts.identities

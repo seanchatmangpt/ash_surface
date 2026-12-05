@@ -10,7 +10,6 @@ defmodule AshSurface.Ported.Rpc.Rba.ErrorPinsTest do
 
   @auth Module.concat(["AshAuthentication", "Errors", "AuthenticationFailed"])
 
-
   defp get(m, k), do: Map.get(m, k) || Map.get(m, to_string(k))
 
   test "AuthenticationFailed short message is exact" do

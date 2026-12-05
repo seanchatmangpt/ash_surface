@@ -16,7 +16,9 @@ defmodule AshSurface.GeneratedOpcodesDriftCourtTest do
 
   test "every ttl constName/opcode pair equals the generated function value" do
     unless Code.ensure_loaded?(@opcodes) do
-      flunk("AshSurface.Generated.Opcodes not loaded; run ggen sync (drift court cannot pass vacuously)")
+      flunk(
+        "AshSurface.Generated.Opcodes not loaded; run ggen sync (drift court cannot pass vacuously)"
+      )
     end
 
     pairs = ttl_pairs()

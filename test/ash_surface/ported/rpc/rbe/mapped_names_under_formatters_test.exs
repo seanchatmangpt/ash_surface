@@ -144,6 +144,7 @@ defmodule AshSurface.Ported.Rpc.Rbe.MappedNamesUnderFormattersTest do
              :pascal_case
            ) == "SomeArg"
   end
+
   describe "pure mapped argument (not an attribute) through the real pipeline" do
     alias AshSurface.Ported.Rpc.Rbe.DocResource
     alias AshSurface.RuntimeParity.RequestedFields.Compat
@@ -209,6 +210,7 @@ defmodule AshSurface.Ported.Rpc.Rbe.MappedNamesUnderFormattersTest do
              ) == "x_other_arg"
     end
   end
+
   describe "validation-error formatting" do
     alias AshSurface.ErrorFormatter
 
@@ -233,6 +235,7 @@ defmodule AshSurface.Ported.Rpc.Rbe.MappedNamesUnderFormattersTest do
         assert mapped.vars.field == "addressLine1"
 
         formatted = ErrorFormatter.format(error, unquote(f))
+
         assert Map.has_key?(formatted, String.to_atom(unquote(key))) or
                  Map.has_key?(formatted, unquote(key))
 
