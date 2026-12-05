@@ -5,7 +5,7 @@ defmodule AshSurface.AgentCardArtifactTest do
   Chicago court for the persisted agent card: regenerates the card from the
   real runtime path (compiled AshA2A capability index through
   `AshSurface.A2ABridge.agent_card_fragment/2`) and byte-compares against
-  the on-disk `priv/generated/agent_card.json` artifact. No mocks.
+  the on-disk `priv/descriptors/agent_card.json` artifact. No mocks.
   """
 
   # The fixture module name is load-bearing: skill ids embed it, so the test
@@ -55,15 +55,15 @@ defmodule AshSurface.AgentCardArtifactTest do
     {:ok, card} =
       AshSurface.A2ABridge.agent_card_fragment(AgentCardRegen.Fixture.VolunteerMilestone)
 
-    tmp = "priv/generated/agent_card.json.tmp"
+    tmp = AshSurface.AgentCardArtifact.default_path() <> ".tmp"
 
     assert :ok = AshSurface.AgentCardArtifact.persist(card, tmp)
 
     assert File.read!(tmp) == File.read!(AshSurface.AgentCardArtifact.default_path()),
-           "priv/generated/agent_card.json is stale -- regenerate with " <>
+           "priv/descriptors/agent_card.json is stale -- regenerate with " <>
              "`mix run scripts/agent_card_regen.exs`"
   after
-    File.rm("priv/generated/agent_card.json.tmp")
+    File.rm(AshSurface.AgentCardArtifact.default_path() <> ".tmp")
   end
 
   test "artifact parses as JSON and carries the bridge's identity defaults" do

@@ -4,7 +4,7 @@
 defmodule AshSurface.AgentCardArtifact do
   @moduledoc """
   Deterministic JSON serialization of an `%A2A.AgentCard{}` (the pinned
-  ash_a2a ~26.9 card shape) to `priv/generated/agent_card.json`.
+  ash_a2a ~26.9 card shape) to `priv/descriptors/agent_card.json`.
 
   The card comes from the real runtime path --
   `AshSurface.A2ABridge.agent_card_fragment/2` over a resource's compiled
@@ -20,7 +20,7 @@ defmodule AshSurface.AgentCardArtifact do
   declaration-is-not-a-grant law holds on the wire too.
   """
 
-  @default_path "priv/generated/agent_card.json"
+  @default_path "priv/descriptors/agent_card.json"
 
   @doc "The default artifact path, relative to the repo root."
   @spec default_path() :: String.t()
@@ -61,7 +61,7 @@ defmodule AshSurface.AgentCardArtifact do
   end
 
   @doc """
-  Serializes and writes the card to `path` (default `priv/generated/agent_card.json`).
+  Serializes and writes the card to `path` (default `priv/descriptors/agent_card.json`).
   """
   @spec persist(A2A.AgentCard.t(), String.t()) :: :ok
   def persist(card, path \\ @default_path) do

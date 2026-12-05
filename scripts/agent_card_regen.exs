@@ -1,4 +1,4 @@
-# Regenerates priv/generated/agent_card.json from the real runtime path:
+# Regenerates priv/descriptors/agent_card.json from the real runtime path:
 # an Ash resource's compiled AshA2A capability index through
 # AshSurface.A2ABridge.agent_card_fragment/2, serialized deterministically
 # by AshSurface.AgentCardArtifact. Run:
