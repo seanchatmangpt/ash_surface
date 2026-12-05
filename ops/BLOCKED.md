@@ -1,7 +1,7 @@
 # BLOCKED (`/Users/sac/ash_surface`)
 
 - **Standing:** `BLOCKED`
-- **Subject:** `HEAD 949bbc44d` (`949bbc44d5db30d170016c55b28625dea8df2e43`)
+- **Subject:** `HEAD f59f98524` (`f59f98524898f130f7466909757b738bb977208d`)
 - **Baseline (`V02` / `V06` / `V08`):**
   - `V02` (`mix test`): `5735/5780` pass, `45` failed, `11` invalid, `267` skipped (`ProjectorHardeningTest` x2 fixed cleanly in `E62`)
 
@@ -42,7 +42,7 @@ Human/host/external-only edges. Each item is recorded once.
 
 ## B-EXT-PACK-CAPSULE-COURTS: Igniter idempotence + Spark capsule courts require external `ash-extension-pack` artifacts (`39/45` failures + `11` invalid)
 
-- **Observed error:** `mix.exs:37` (`test_pattern: "*_{test,court}.exs"`) loads pack-capsule courts that expect external generated artifacts from `/Users/sac/ggen-marketplace/packs/ash-extension-pack` via `ASH_PACK_GENERATED` / `COURT_TRANSFORMER_SOURCE` (only `test/aex_spark_dead_surface_court.exs` is currently listed in `mix.exs:38` `test_ignore_filters`):
+- **Observed error:** `mix.exs:38` (`test_pattern: "*_{test,court}.exs"`) loads pack-capsule courts that expect external generated artifacts from `/Users/sac/ggen-marketplace/packs/ash-extension-pack` via `ASH_PACK_GENERATED` / `COURT_TRANSFORMER_SOURCE` (only `test/aex_spark_dead_surface_court.exs` is currently listed in `mix.exs:39` `test_ignore_filters`):
   - **18 Igniter idempotence failures:** `test/notification_extension_igniter_idempotence_court_test.exs`, `test/audit_trail_igniter_idempotence_court_test.exs`, and `test/ash_r2rml_igniter_idempotence_court_test.exs` (`notification_extension.install`, `audit_trail.install`, `ash_r2rml.install` tasks absent without `ASH_PACK_GENERATED/mix/tasks/`).
   - **Spark parity / composition / verifier / transformer withheld capsule courts (`39/45` failures + `11` invalid total across capsule courts):** `test/*_{composition,info_parity,spark_parity,transformer,verifier}_court*.exs` requiring external `ASH_PACK_GENERATED` / `COURT_TRANSFORMER_SOURCE` artifacts from `/Users/sac/ggen-marketplace/packs/ash-extension-pack`.
 - **Operator options:**
@@ -51,7 +51,7 @@ Human/host/external-only edges. Each item is recorded once.
     ASH_PACK_GENERATED=/path/to/pack/generated mix test
     ```
     (with `COURT_TRANSFORMER_SOURCE=/path/to/persist.ex` when targeting an individual transformer court).
-  - **Option B — Exclude external capsule courts in `mix.exs`:** add the pack-capsule court patterns to `mix.exs:38` `test_ignore_filters` (alongside `~r/aex_spark_dead_surface_court\.exs$/`), keeping standalone `mix test` self-contained without external pack artifacts.
+  - **Option B — Exclude external capsule courts in `mix.exs`:** add the pack-capsule court patterns to `mix.exs:39` `test_ignore_filters` (alongside `~r/aex_spark_dead_surface_court\.exs$/`), keeping standalone `mix test` self-contained without external pack artifacts.
 - **Rollback:**
   - Option A: unset `ASH_PACK_GENERATED` / `COURT_TRANSFORMER_SOURCE`.
   - Option B: `git -C /Users/sac/ash_surface checkout -- mix.exs`.
