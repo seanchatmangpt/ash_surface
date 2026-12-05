@@ -9,7 +9,7 @@
     "./package.json": "./package.json"
   },
   "scripts": {
-    "check": "node --check priv/static/ash_surface_runtime.mjs && node --check priv/static/ash_surface_playwright.mjs",
+    "check": "node --check priv/static/ash_surface_runtime.mjs && node --check priv/static/ash_surface_playwright.mjs && node --check priv/static/ash_surface_http_transport.mjs && node --check priv/static/ash_surface_channel_transport.mjs && node --check priv/static/ash_surface_durability.mjs",
     "test": "node --test test/js/*.test.mjs",
     "test:coverage": "node --experimental-test-coverage --test test/js/*.test.mjs"
   },
