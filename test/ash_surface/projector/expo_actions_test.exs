@@ -59,7 +59,7 @@ defmodule AshSurface.Projector.ExpoActionsTest do
     emitted_ids = Enum.map(actions, & &1["id"])
 
     # every admitted action present, nothing extra, no duplicates
-    assert length(emitted_ids) == map_size(MapSet.new(emitted_ids))
+    assert length(emitted_ids) == MapSet.size(MapSet.new(emitted_ids))
     assert MapSet.new(emitted_ids) == admitted_ids
 
     # deterministic ordering supports stable consumption of the emitted set
@@ -168,8 +168,8 @@ defmodule AshSurface.Projector.ExpoActionsTest do
         assert descriptor["authorityBoundary"] in @boundaries or
                  is_nil(descriptor["authorityBoundary"])
 
-        assert is_nil(descriptor["doAuthority"]) or is_boolean(descriptor["doAuthority"]),
-               "doAuthority for #{descriptor["id"]} is neither delegated nor nil"
+        assert descriptor["doAuthority"] == nil,
+               "doAuthority for #{descriptor["id"]} must be nil (no profile delegates it)"
       end
     end
   end
