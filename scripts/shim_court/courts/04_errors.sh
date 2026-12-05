@@ -3,6 +3,8 @@
 set -euo pipefail
 source "$(dirname "$0")/../lib.sh"
 shim_court_self_check
+# Read by shim_scratch_clean in lib.sh when standalone; intentionally NOT exported so run_all.sh scratch isn't prematurely deleted.
+# shellcheck disable=SC2034
 [ -n "${SHIM_SCRATCH:-}" ] || SHIM_OWNS_SCRATCH=1
 shim_scratch_make
 T="$MIXT test/ash_surface/errors_test.exs test/ash_surface/errors_config_test.exs test/ash_surface/errors_s1b_test.exs"

@@ -9,6 +9,8 @@ source "$(dirname "$0")/../lib.sh"
 [ -f "$SHIM_REPO/parity/court_map.json" ] && [ -f "$SHIM_REPO/parity/capabilities.json" ] || \
   shim_court_skip "parity/court_map.json and/or parity/capabilities.json absent in live tree"
 shim_court_self_check
+# Read by shim_scratch_clean in lib.sh when standalone; intentionally NOT exported so run_all.sh scratch isn't prematurely deleted.
+# shellcheck disable=SC2034
 [ -n "${SHIM_SCRATCH:-}" ] || SHIM_OWNS_SCRATCH=1
 shim_scratch_make
 ID="codegen.module.Codegen.Orchestrator"
