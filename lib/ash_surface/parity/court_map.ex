@@ -405,10 +405,15 @@ defmodule AshSurface.Parity.CourtMap do
 
     case Process.get(key) do
       nil ->
+        files = corpus(root)
+
         count =
-          root
-          |> corpus()
-          |> Enum.count(fn {_p, body} -> String.contains?(body, needle) end)
+          if needle == "" do
+            length(files)
+          else
+            pattern = :binary.compile_pattern(needle)
+            Enum.count(files, fn {_p, body} -> :binary.match(body, pattern) != :nomatch end)
+          end
 
         Process.put(key, count)
         count
@@ -425,13 +430,18 @@ defmodule AshSurface.Parity.CourtMap do
     case Process.get(key) do
       nil ->
         c =
-          for ext <- ["exs", "mjs"],
-              p <-
-                Path.wildcard(Path.join(root, "test/**/*_test.#{ext}")) ++
-                  Path.wildcard(Path.join(root, "test/**/*.test.#{ext}")),
-              {:ok, b} <- [File.read(p)],
-              uniq: true,
-              do: {p, b}
+          root
+          |> Path.join("test/**/*.{exs,mjs}")
+          |> Path.wildcard()
+          |> Enum.filter(
+            &String.ends_with?(&1, ["_test.exs", ".test.exs", "_test.mjs", ".test.mjs"])
+          )
+          |> Enum.flat_map(fn p ->
+            case File.read(p) do
+              {:ok, b} -> [{p, b}]
+              _ -> []
+            end
+          end)
 
         Process.put(key, c)
         c

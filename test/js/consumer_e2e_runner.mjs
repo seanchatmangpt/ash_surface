@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import assert from "node:assert/strict";
-import crypto from "node:crypto";
 import { z } from "zod";
+import { receiptHash as computeReceiptHash } from "../../conformance/js/reference.mjs";
 import { createClient, SurfaceRuntimeError } from "../../priv/static/ash_surface_runtime.mjs";
 
 const [contractPath, portStr, receiptPath] = process.argv.slice(2);
@@ -102,14 +102,7 @@ const receiptPayload = {
   timestamp: new Date().toISOString(),
 };
 
-function canonicalStringify(obj) {
-  if (obj === null || typeof obj !== "object") return JSON.stringify(obj);
-  if (Array.isArray(obj)) return `[${obj.map(canonicalStringify).join(",")}]`;
-  const keys = Object.keys(obj).sort();
-  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalStringify(obj[k])}`).join(",")}}`;
-}
-
-const receiptHash = crypto.createHash("sha256").update(canonicalStringify(receiptPayload)).digest("hex");
+const receiptHash = computeReceiptHash(receiptPayload);
 const finalReceipt = {
   ...receiptPayload,
   receiptHash,

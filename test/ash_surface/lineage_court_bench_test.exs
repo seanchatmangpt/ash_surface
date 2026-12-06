@@ -27,7 +27,9 @@ defmodule AshSurface.LineageCourtBenchTest do
   on the bound, not the ExUnit timer, is the regression gate.
   """
 
-  use ExUnit.Case, async: true
+  # Wall-clock regression bound (median < 2s, p95 < 6s) over 25x11 real git subprocesses:
+  # run synchronously so concurrent ExUnit workers cannot skew tail latency.
+  use ExUnit.Case, async: false
 
   @moduletag timeout: 300_000
 
