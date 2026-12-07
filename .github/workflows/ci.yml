@@ -16,7 +16,7 @@ jobs:
       # (test/ash_surface/lineage_court_test.exs) re-judge the real PR #7
       # ancestry claim and the checked-out head; a shallow clone makes them a
       # named skip, so CI would never judge the claim.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
@@ -38,7 +38,7 @@ jobs:
           path: deps
           key: deps-${{ runner.os }}-${{ hashFiles('mix.exs', 'mix.lock') }}
       - name: Sibling checkout ash_r2rml (path dep ../ash_r2rml)
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           repository: seanchatmangpt/ash_r2rml
           # REQUIRES-OPERATOR: pin ref to the ash_r2rml SHA this repo is validated against
@@ -65,7 +65,7 @@ jobs:
   javascript:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Assert exact subject
@@ -104,7 +104,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
@@ -118,7 +118,7 @@ jobs:
           path: deps
           key: deps-${{ runner.os }}-${{ hashFiles('mix.exs', 'mix.lock') }}
       - name: Sibling checkout ash_r2rml (path dep ../ash_r2rml)
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           repository: seanchatmangpt/ash_r2rml
           # REQUIRES-OPERATOR: pin ref to the ash_r2rml SHA this repo is validated against
@@ -137,7 +137,7 @@ jobs:
   zero-config:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       - uses: erlef/setup-beam@v1
         with:
           otp-version: "28.3"
@@ -165,7 +165,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       - uses: erlef/setup-beam@v1
         with:
           otp-version: "28.3"
@@ -194,7 +194,7 @@ jobs:
   zoe-package:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       - uses: erlef/setup-beam@v1
         with:
           otp-version: "28.3"
@@ -207,7 +207,7 @@ jobs:
           path: deps
           key: deps-${{ runner.os }}-${{ hashFiles('mix.exs', 'mix.lock', 'packages/ash_surface_zoe/mix.exs', 'packages/ash_surface_zoe/mix.lock') }}
       - name: Sibling checkout ash_r2rml (path dep ../ash_r2rml)
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           repository: seanchatmangpt/ash_r2rml
           # REQUIRES-OPERATOR: pin ref to the ash_r2rml SHA this repo is validated against
