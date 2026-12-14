@@ -32,7 +32,7 @@ jobs:
   gates:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
       - name: Tag matches mix.exs version
@@ -50,7 +50,7 @@ jobs:
         with:
           node-version: "22"
       - name: Sibling checkout ash_r2rml (path dep ../ash_r2rml)
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           repository: seanchatmangpt/ash_r2rml
           # REQUIRES-OPERATOR: pin ref to the ash_r2rml SHA this repo is validated against
@@ -81,13 +81,13 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       - uses: erlef/setup-beam@v1
         with:
           otp-version: "28.3"
           elixir-version: "1.20.3"
       - name: Sibling checkout ash_r2rml (path dep ../ash_r2rml)
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           repository: seanchatmangpt/ash_r2rml
           # REQUIRES-OPERATOR: pin ref to the ash_r2rml SHA this repo is validated against
@@ -158,13 +158,13 @@ jobs:
     runs-on: ubuntu-latest
     environment: hex-publish
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       - uses: erlef/setup-beam@v1
         with:
           otp-version: "28.3"
           elixir-version: "1.20.3"
       - name: Sibling checkout ash_r2rml (path dep ../ash_r2rml)
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           repository: seanchatmangpt/ash_r2rml
           # REQUIRES-OPERATOR: pin ref to the ash_r2rml SHA this repo is validated against
