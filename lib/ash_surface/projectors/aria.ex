@@ -273,7 +273,7 @@ defmodule AshSurface.Projectors.ARIA do
   defp name_keyed_inputs(map) do
     map
     |> Enum.reject(fn {key, value} ->
-      reserved?(key) or list_form_carrier?(key, value) or not is_map(value)
+      metadata_key?(key) or list_form_carrier?(key, value) or not is_map(value)
     end)
     |> Enum.map(fn {name, input_facts} -> input(to_string(name), input_facts) end)
     |> Enum.sort_by(& &1["name"])
@@ -345,7 +345,7 @@ defmodule AshSurface.Projectors.ARIA do
 
   defp entry_id(ir), do: IREntry.describe(ir).id
 
-  defp reserved?(key), do: to_string(key) in @reserved
+  defp metadata_key?(key), do: to_string(key) in @reserved
 
   defp list_form_carrier?(key, value), do: to_string(key) == "fields" and is_list(value)
 

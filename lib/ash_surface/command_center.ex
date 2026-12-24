@@ -12,9 +12,7 @@ defmodule AshSurface.CommandCenter do
   upstream systems.
   """
 
-  alias AshSurface.{Observation, Obligation, PlanningEpisode}
-
-  @standings [:ALIVE, :PARTIAL_ALIVE, :REFUSED, :BLOCKED]
+  alias AshSurface.{Observation, Obligation, PlanningEpisode, Standing}
 
   @enforce_keys [
     :projection_id,
@@ -51,7 +49,7 @@ defmodule AshSurface.CommandCenter do
           capabilities: [map()],
           receipt_refs: [String.t()],
           evidence_refs: [String.t()],
-          standing: :ALIVE | :PARTIAL_ALIVE | :REFUSED | :BLOCKED,
+          standing: Standing.t(),
           authority_boundary: :OBSERVE
         }
 
@@ -65,7 +63,7 @@ defmodule AshSurface.CommandCenter do
     evidence_refs = Keyword.get(opts, :evidence_refs, [])
     standing = Keyword.get(opts, :standing, :PARTIAL_ALIVE)
 
-    unless standing in @standings do
+    unless Standing.valid?(standing) do
       raise ArgumentError, "unknown command-center standing: #{inspect(standing)}"
     end
 

@@ -381,7 +381,7 @@ defmodule AshSurface.Projectors.LiveView do
     entries =
       irs |> Enum.map(&{surface_action_id(&1), &1.digest}) |> Enum.sort()
 
-    :erlang.term_to_binary({hd(irs).version, entries})
+    :erlang.term_to_binary({hd(irs).version, entries}, [:deterministic])
     |> then(&:crypto.hash(:sha256, &1))
     |> Base.encode16(case: :lower)
   end

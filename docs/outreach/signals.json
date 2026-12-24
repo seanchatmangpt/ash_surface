@@ -1,0 +1,232 @@
+{
+  "repo": "ash_surface",
+  "path": "/Users/sac/ash_surface",
+  "head": "111b7625277d0487c57bdf9d5668796ab1ddb4ec",
+  "standing": "BLOCKED",
+  "stack": {
+    "primary_language": "Elixir",
+    "elixir_requirement": "~> 1.15",
+    "tool_versions": "Elixir 1.20.3 / OTP 28 (.tool-versions)",
+    "runtime_projection": "JavaScript ES Modules (.mjs) with JSDoc + Zod 4.6.5 (no TypeScript runtime contract)",
+    "core_dependencies": [
+      "ash (~> 3.0 and >= 3.38.0, uncommitted edit in mix.exs; HEAD had ~> 3.33.1)",
+      "spark (~> 2.7)",
+      "jason (~> 1.4)",
+      "ash_r2rml (~> 26.11, runtime: false, uncommitted edit)",
+      "ash_a2a (~> 26.11, runtime: false, uncommitted edit)",
+      "zod (4.6.5, single JS runtime dependency)"
+    ],
+    "subprojects": [
+      "playground/",
+      "packages/ash_surface_zoe/"
+    ],
+    "test_runners": [
+      "ExUnit (mix test, test_pattern: *_{test,court}.exs)",
+      "Node built-in test runner (npm test over test/js/*.test.mjs)"
+    ]
+  },
+  "signals": [
+    {
+      "id": "AS-SIG-01",
+      "name": "Manifest-first action-set verification & unknown action refusal",
+      "category": "contract_boundary",
+      "mechanism": "AshSurface.from_manifest/2 validates projection profile metadata against the exact public Ash.Info.Manifest entrypoint set, keeps extension metadata under custom.ash_surface, refuses unknown action keys with {:error, {:unknown_action_profile, ...}}, and emits a SHA-256 content digest over the wrapper contract.",
+      "failure_mode_prevented": "Dangling client-only actions or parallel resource/action models drifting from Ash authority.",
+      "evidence_path": "lib/ash_surface.ex",
+      "verification_path": "test/ash_surface/from_manifest_test.exs",
+      "standing": "PARTIAL_ALIVE",
+      "claim_boundary": "Code and tests inspected on disk; not re-executed at HEAD 111b7625277d0487c57bdf9d5668796ab1ddb4ec. Does not replace Ash resource policies or server-side authorization."
+    },
+    {
+      "id": "AS-SIG-02",
+      "name": "Transport phase fence & no silent post-dispatch replay",
+      "category": "transport_safety",
+      "mechanism": "AshSurface.Transport.select/3 separates pre-dispatch selection (with duplicate/unknown/unadmitted transport refusals and Pareto frontier dimension weighing) from execution. classify_failure/2 maps post-dispatch failures to :unknown_after_dispatch with fallback_allowed: false. The JS runtime settles timeouts/aborts post-dispatch as TRANSPORT_OUTCOME_UNKNOWN and refuses pre-dispatch aborts with DISPATCH_ABORTED_PRE_DISPATCH.",
+      "failure_mode_prevented": "Silent duplicate side effects caused by retrying a timed-out or disconnected consequential command over an alternate transport.",
+      "evidence_path": "lib/ash_surface/transport.ex",
+      "verification_path": "test/ash_surface/transport_falsifiers_test.exs",
+      "standing": "PARTIAL_ALIVE",
+      "claim_boundary": "Code and tests inspected on disk; not re-executed at HEAD 111b7625277d0487c57bdf9d5668796ab1ddb4ec. Runtime twin lives in priv/static/ash_surface_runtime.mjs and test/js/transport_law.test.mjs. Network timeouts remain possible; this governs how the client reports and refuses to replay them."
+    },
+    {
+      "id": "AS-SIG-03",
+      "name": "Explicit opt-in idempotency protocol & canonical request digest conflict check",
+      "category": "replay_safety",
+      "mechanism": "AshSurface.Idempotency implements ash_surface.idempotency/1 key validation, deterministic key derivation, canonical JSON-safe request hashing (refusing floats and non-portable terms), and a pure ledger (admit/3, reserve/3, complete/4) returning {:conflict, :digest_mismatch | :in_flight} on key reuse with mismatched input. JS retryUnknown refuses actions lacking the protocol with IDEMPOTENCY_NOT_ADMITTED and reconciles before any replay.",
+      "failure_mode_prevented": "Unintended replay of non-idempotent actions or silent reuse of an idempotency key for a different payload.",
+      "evidence_path": "lib/ash_surface/idempotency.ex",
+      "verification_path": "test/js/idempotency_retry.test.mjs",
+      "standing": "PARTIAL_ALIVE",
+      "claim_boundary": "Pure ledger only; persistence, expiry, and distributed concurrency control belong to the host application. Not re-executed at HEAD 111b7625277d0487c57bdf9d5668796ab1ddb4ec."
+    },
+    {
+      "id": "AS-SIG-04",
+      "name": "ZodGuard syntactic allow-list at decoded IR code-emission boundary",
+      "category": "injection_defense",
+      "mechanism": "AshSurface.Projectors.JS.ZodGuard confines IR.Schema.zod source text from decoded JSON before AshSurface.Projectors.JS embeds it into .mjs output. Uses an explicit member allow-list, refuses constructor/prototype/call/apply/bind and __-prefixed members plus __proto__ keys, and validates regex flag sets and absence of raw line terminators. Regex catastrophic-backtracking checks are delegated to AshSurface.Compiler.ZodType.regex_safe_for_js?/1.",
+      "failure_mode_prevented": "Arbitrary JavaScript code injection via untrusted IR.Schema.zod strings or prototype chain access into Function.",
+      "evidence_path": "lib/ash_surface/projectors/js/zod_guard.ex",
+      "verification_path": "test/ash_surface/decode_boundary_zod_guard_test.exs",
+      "standing": "PARTIAL_ALIVE",
+      "claim_boundary": "Guard is lexical/syntactic only; doc explicitly states it cannot prove what a given Zod method does at runtime or detect invalid JS regex bodies on its own. Not re-executed at HEAD 111b7625277d0487c57bdf9d5668796ab1ddb4ec."
+    },
+    {
+      "id": "AS-SIG-05",
+      "name": "Null-prototype client registries & own-property transport lookup",
+      "category": "js_runtime_hardening",
+      "mechanism": "priv/static/ash_surface_runtime.mjs constructs actions, resources, bindings, and per-resource namespaces with Object.create(null) and uses Object.hasOwn for contract-supplied keys, validates reconcile replies (refusing malformed replies with INVALID_RECONCILE_RESULT), and enforces bounded dispatch via timeoutMs/signal with timer and listener cleanup.",
+      "failure_mode_prevented": "Prototype pollution via contract-supplied resource/action names (__proto__, constructor), hung adapter calls, and trusted malformed reconcile payloads.",
+      "evidence_path": "priv/static/ash_surface_runtime.mjs",
+      "verification_path": "test/js/runtime_hardening.test.mjs",
+      "standing": "PARTIAL_ALIVE",
+      "claim_boundary": "Code and tests inspected on disk; not re-executed at HEAD 111b7625277d0487c57bdf9d5668796ab1ddb4ec. Does not defend against compromised host JS environments or malicious transport adapters."
+    },
+    {
+      "id": "AS-SIG-06",
+      "name": "Closed canonical standing vocabulary & refusal-prefix law across Elixir and JS",
+      "category": "evidence_integrity",
+      "mechanism": "AshSurface.Standing and AshSurface.Vocabulary enforce five base standings (ALIVE, PARTIAL_ALIVE, BLOCKED, BUILD_BROKEN, UNSUPPORTED) plus open-prefixed REFUSED_<TOKEN> refusals. Bare :REFUSED and :UNKNOWN are explicitly rejected at validate!/1. AshSurface.VocabularyDriftTest executes the real JS runtime under Node and deep-compares VOCABULARY against Elixir.",
+      "failure_mode_prevented": "Unnamed/fabricated refusals, conflation of post-dispatch UNKNOWN_AFTER_DISPATCH outcomes with verified standing, and silent Elixir/JS enum drift.",
+      "evidence_path": "lib/ash_surface/standing.ex",
+      "verification_path": "test/ash_surface/vocabulary_drift_test.exs",
+      "standing": "PARTIAL_ALIVE",
+      "claim_boundary": "Code and tests inspected on disk; not re-executed at HEAD 111b7625277d0487c57bdf9d5668796ab1ddb4ec. Uncommitted edits in lib/ash_surface/command_center.ex:15,52,66-68 now validate standing via AshSurface.Standing.valid?/1 (rejecting bare :REFUSED and :UNKNOWN while admitting base standings plus :\"REFUSED_*\", preserving the \"unknown command-center standing: ...\" ArgumentError message tested in test/ash_surface/command_center_coverage_test.exs:25-26; see LIM-06)."
+    },
+    {
+      "id": "AS-SIG-07",
+      "name": "Receipt-to-observation back-projection with digest verification & OBSERVE ceiling",
+      "category": "observation_integrity",
+      "mechanism": "AshSurface.IR.EventProjection.from_receipt/2 pins authority_boundary: :OBSERVE structurally (even for receipts originating from DO actions), refuses missing timestamps (:REFUSED_MISSING_TIMESTAMP), refuses unresolvable subjects (:REFUSED_INVALID_SUBJECT), and refuses 64-byte receiptHash/receiptRef values that fail canonical re-hash binding (:REFUSED_RECEIPT_DIGEST_MISMATCH). Refusal order is fixed: subject -> timestamp -> digest.",
+      "failure_mode_prevented": "Authority widening from receipts into re-actuation, nondeterministic DateTime.utc_now() replay drift, and tampered receipt digests entering the observation stream.",
+      "evidence_path": "lib/ash_surface/ir/event_projection.ex",
+      "verification_path": "test/ash_surface/event_replay_state_test.exs",
+      "standing": "PARTIAL_ALIVE",
+      "claim_boundary": "Opaque non-64-byte receipt references pass through without digest verification. Does not provide cryptographic signatures or external attestation; checks internal canonical digest binding only. Not re-executed at HEAD 111b7625277d0487c57bdf9d5668796ab1ddb4ec."
+    },
+    {
+      "id": "AS-SIG-08",
+      "name": "OBSERVE-only Obligation, CommandCenter, and Health projections",
+      "category": "authority_fence",
+      "mechanism": "AshSurface.Obligation.create/4 pins authority_boundary: :OBSERVE, derives stable obligation_id vs mutable state_digest, and raises ArgumentError if status is :resolved without a non-empty postcondition_ref. AshSurface.CommandCenter.create/2 defaults standing to :PARTIAL_ALIVE and pins authority_boundary: :OBSERVE. AshSurface.Health.check/0 and check_surface/2 perform read-only checks including :digest_drift detection.",
+      "failure_mode_prevented": "UI/command-center layers silently claiming obligations are resolved without postconditions or acquiring actuation authority.",
+      "evidence_path": "lib/ash_surface/obligation.ex",
+      "verification_path": "test/ash_surface/obligation_test.exs",
+      "standing": "PARTIAL_ALIVE",
+      "claim_boundary": "Companion modules lib/ash_surface/command_center.ex and lib/ash_surface/health.ex inspected; not re-executed at HEAD 111b7625277d0487c57bdf9d5668796ab1ddb4ec. Hosting applications own HTTP endpoints and upstream actuation."
+    },
+    {
+      "id": "AS-SIG-09",
+      "name": "Forward-tolerant five-section IR codec with recomputed digest & fact typing",
+      "category": "schema_integrity",
+      "mechanism": "AshSurface.IR.Codec enforces the single five-section canon (ash, semantic, capability, presentation, schema), preserves explicit null/nil honesty, ignores caller-supplied digests in favor of recomputing SHA-256 over canonical terms, rejects non-JSON-isomorphic leaves, and validates projector-facing scalar facts via validate_facts/1.",
+      "failure_mode_prevented": "Spoofed/stale IR digests being trusted on decode and silent coercion of malformed IR fields.",
+      "evidence_path": "lib/ash_surface/ir/codec.ex",
+      "verification_path": "test/ash_surface/ir_codec_test.exs",
+      "standing": "PARTIAL_ALIVE",
+      "claim_boundary": "Code and tests inspected on disk; not re-executed at HEAD 111b7625277d0487c57bdf9d5668796ab1ddb4ec."
+    },
+    {
+      "id": "AS-SIG-10",
+      "name": "OBSERVE-only ARIA live regions & descriptive-only A2A bridge",
+      "category": "projection_fencing",
+      "mechanism": "AshSurface.Projectors.ARIA emits live-region politeness hints only when delegated authorityBoundary is exactly \"OBSERVE\" (dropping politeness on non-OBSERVE surfaces) and refuses inferred roles/labels. AshSurface.A2ABridge builds %A2A.AgentCard{} fragments solely from compiled AshA2A capability indices, returning {:error, :not_compiled} when absent and granting no DO authority. AshSurface.CastleCapabilityIntake pins authority_ceiling: :construct.",
+      "failure_mode_prevented": "Misleading accessibility announcements for non-OBSERVE actions and fabricated agent-card capability claims.",
+      "evidence_path": "lib/ash_surface/projectors/aria.ex",
+      "verification_path": "test/ash_surface/aria_projector_test.exs",
+      "standing": "PARTIAL_ALIVE",
+      "claim_boundary": "Companion modules lib/ash_surface/a2a_bridge.ex and lib/ash_surface/castle_capability_intake.ex inspected; not re-executed at HEAD 111b7625277d0487c57bdf9d5668796ab1ddb4ec."
+    },
+    {
+      "id": "AS-SIG-11",
+      "name": "No-local-DO bang-variant tripwire & bounded mutation falsifier",
+      "category": "meta_verification",
+      "mechanism": "test/ash_surface/no_local_do_bang_court_test.exs copies lib/ to scratch, injects Ash bang calls (create!, update!, destroy!, calculate!, bulk_create!, bulk_update!, bulk_destroy!, run_action!), and asserts the no-local-DO tripwire fails. scripts/ci_falsifier.sh mutates real subjects against recipes, demands guards turn RED, restores cleanly, and refuses dirty tracked trees.",
+      "failure_mode_prevented": "Silent direct Ash actuation slipping into the projection library and vacuous tests that pass even when guards are removed.",
+      "evidence_path": "scripts/ci_falsifier.sh",
+      "verification_path": "test/ash_surface/no_local_do_bang_court_test.exs",
+      "standing": "PARTIAL_ALIVE",
+      "claim_boundary": "scripts/ci_falsifier.sh refuses to run on a dirty tracked tree; current working tree has uncommitted edits in .gitignore, lib/ash_surface/command_center.ex, and mix.exs. Not executed in this session."
+    },
+    {
+      "id": "AS-SIG-12",
+      "name": "Cross-language conformance corpus (22 golden vectors) & version-sync gate",
+      "category": "conformance_and_drift",
+      "mechanism": "conformance/MANIFEST.json indexes 22 golden JSON vectors under conformance/vectors/ covering canonical JSON, digests, IR codec, receipt binding, transport selection/wire/outcomes, reconciliation, and refusals. test/ash_surface/version_sync_test.exs checks agreement across mix.exs @version, AshSurface.schema_version/0, SURFACE_RUNTIME_VERSION, and projector CalVer headers.",
+      "failure_mode_prevented": "Cross-language behavioral divergence across projection targets and partial version bumps leaving stale runtime headers.",
+      "evidence_path": "conformance/MANIFEST.json",
+      "verification_path": "test/ash_surface/version_sync_test.exs",
+      "standing": "BLOCKED",
+      "claim_boundary": "Explicitly BLOCKED in ops/BLOCKED.md as B-VERSION-HALF-BUMP: mix.exs @version is 26.11.17 while lib/ash_surface.ex @surface_schema_version, priv/static/ash_surface_runtime.mjs SURFACE_RUNTIME_VERSION, and lib/ash_surface/projectors/aria.ex @calver remain 26.10.8."
+    }
+  ],
+  "known_limits": [
+    {
+      "id": "LIM-01",
+      "standing": "BLOCKED",
+      "summary": "Version half-bump (B-VERSION-HALF-BUMP): mix.exs sets @version \"26.11.17\" while lib/ash_surface.ex sets @surface_schema_version \"26.10.8\", priv/static/ash_surface_runtime.mjs sets SURFACE_RUNTIME_VERSION = \"26.10.8\", and test/ash_surface/version_sync_test.exs pins @golden_version \"26.10.8\".",
+      "evidence_path": "ops/BLOCKED.md"
+    },
+    {
+      "id": "LIM-02",
+      "standing": "BLOCKED",
+      "summary": "Pack-capsule court failures in standalone mix test (B-EXT-PACK-CAPSULE-COURTS): ops/BLOCKED.md records 5735/5780 pass, 45 failed, 11 invalid, 267 skipped at f59f98524; 39/45 failures and all 11 invalid entries require external ash-extension-pack artifacts via ASH_PACK_GENERATED / COURT_TRANSFORMER_SOURCE.",
+      "evidence_path": "ops/BLOCKED.md"
+    },
+    {
+      "id": "LIM-03",
+      "standing": "BLOCKED",
+      "summary": "Parity inventory drift (B-ASH-TS-DIRTY-PARITY): parity/capabilities.json (2754 tests / 754 describes / 180 files) drifts against uncommitted local ~/ash_typescript checkout.",
+      "evidence_path": "ops/BLOCKED.md"
+    },
+    {
+      "id": "LIM-04",
+      "standing": "PARTIAL_ALIVE",
+      "summary": "Dirty working tree and unverified HEAD: .gitignore, lib/ash_surface/command_center.ex, and mix.exs have uncommitted modifications (Standing.valid?/1 validation plus ash/ash_r2rml/ash_a2a requirement bumps), and ops/BLOCKED.md references commit f59f98524 (three commits behind HEAD 111b7625277d0487c57bdf9d5668796ab1ddb4ec). No compile, Mix test, or npm test was executed in this session.",
+      "evidence_path": "mix.exs"
+    },
+    {
+      "id": "LIM-05",
+      "standing": "PARTIAL_ALIVE",
+      "summary": "Authorization is explicitly out of scope: SECURITY.md and AGENTS.md state that Ash resources/actions/policies remain authoritative and client-side projection checks are never enforcement.",
+      "evidence_path": "SECURITY.md"
+    },
+    {
+      "id": "LIM-06",
+      "standing": "PARTIAL_ALIVE",
+      "summary": "Resolved in uncommitted working tree: lib/ash_surface/command_center.ex:15,52,66-68 removed its local @standings list, types standing as Standing.t(), and now validates with AshSurface.Standing.valid?/1 (rejecting bare :REFUSED and :UNKNOWN, admitting base standings plus :\"REFUSED_*\" atoms) while preserving the ArgumentError message \"unknown command-center standing: #{inspect(standing)}\" asserted in test/ash_surface/command_center_coverage_test.exs:25-26. Not yet committed or re-executed via mix test.",
+      "evidence_path": "lib/ash_surface/command_center.ex"
+    },
+    {
+      "id": "LIM-07",
+      "standing": "PARTIAL_ALIVE",
+      "summary": "ZodGuard is lexical/syntactic only and EventProjection digest checks apply only to 64-byte lowercase-hex receiptHash/receiptRef values; opaque external references pass unverified. No cryptographic signing or runtime sandboxing is provided by AshSurface itself.",
+      "evidence_path": "lib/ash_surface/projectors/js/zod_guard.ex"
+    },
+    {
+      "id": "LIM-08",
+      "standing": "PARTIAL_ALIVE",
+      "summary": "No built-in durability/persistence for idempotency ledgers: AshSurface.Idempotency is a pure map state transition module; storage, TTL, and concurrency control belong to the host application.",
+      "evidence_path": "lib/ash_surface/idempotency.ex"
+    }
+  ],
+  "outbound_brief": {
+    "audience": [
+      "Elixir / Ash Framework engineering leads shipping JS/mobile/web consumers",
+      "Platform security & reliability engineers dealing with duplicate side effects across HTTP/WebSocket transports",
+      "AI-agent & human-in-the-loop system architects separating observation surfaces from actuation authority"
+    ],
+    "positioning_angle": "ash_surface treats the consumer UI/API boundary as a fail-closed projection of Ash.Info.Manifest rather than a second application model or ad hoc TypeScript RPC layer. Its strongest verifiable engineering patterns are explicit pre- vs post-dispatch transport semantics (no silent retries on timeout/disconnect), opt-in idempotency conflict detection, ZodGuard lexical allow-listing before emitting .mjs, null-prototype JS registries, and OBSERVE-only back-projection of receipts.",
+    "what_to_lead_with": [
+      "Post-dispatch timeout/disconnect is classified as UNKNOWN_AFTER_DISPATCH with fallback disabled—eliminating silent cross-transport double-writes when paired with an opt-in idempotency store.",
+      "Plain executable .mjs + JSDoc + Zod 4.6.5 runtime with null-prototype registries, bounded abort/timeout dispatch, and a 22-vector cross-language conformance corpus.",
+      "Strict separation of authority: UI/ARIA/CommandCenter/A2A-card projections carry OBSERVE or :construct ceilings and do not execute Ash bang actions directly."
+    ],
+    "what_not_to_claim": [
+      "Do not claim the repository is currently green or ALIVE at HEAD—ops/BLOCKED.md records standing BLOCKED (B-VERSION-HALF-BUMP, B-EXT-PACK-CAPSULE-COURTS, B-ASH-TS-DIRTY-PARITY) and this pass did not execute tests.",
+      "Do not claim AshSurface enforces server-side authorization or replaces Ash policies.",
+      "Do not claim ZodGuard proves runtime Zod safety or replaces full security review, penetration testing, or incident response.",
+      "Do not describe TypeScript codegen or AshTypescript compatibility as supported product contracts."
+    ],
+    "suggested_cta": "Walk through the 22-vector conformance corpus (conformance/MANIFEST.json) and the transport/idempotency law tests with an engineering team evaluating how to prevent silent retries and client-model drift over Ash resources—once the three recorded ops/BLOCKED.md items are resolved on trunk."
+  }
+}
