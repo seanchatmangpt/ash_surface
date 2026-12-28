@@ -19,7 +19,7 @@ jobs:
   dialyzer:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       - uses: erlef/setup-beam@v1
         with:
           otp-version: "28.3"
@@ -41,7 +41,7 @@ jobs:
   coverage:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       - uses: erlef/setup-beam@v1
         with:
           otp-version: "28.3"
