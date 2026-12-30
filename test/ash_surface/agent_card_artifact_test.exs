@@ -53,7 +53,10 @@ defmodule AshSurface.AgentCardArtifactTest do
 
   test "on-disk artifact matches a fresh regeneration, byte for byte" do
     {:ok, card} =
-      AshSurface.A2ABridge.agent_card_fragment(AgentCardRegen.Fixture.VolunteerMilestone)
+      AshSurface.A2ABridge.agent_card_fragment(
+        AgentCardRegen.Fixture.VolunteerMilestone,
+        url: "https://surface.example.com"
+      )
 
     tmp = AshSurface.AgentCardArtifact.default_path() <> ".tmp"
 

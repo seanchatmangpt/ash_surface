@@ -110,6 +110,10 @@ defmodule AshSurface.Compiler.CalculationSchema do
       bad = Enum.find(names, &(not is_binary(&1) or &1 == "")) ->
         {:error, {:calc_name_invalid, bad}}
 
+      # ZodGuard denies `"__proto__"` as an object key; refuse up front, typed.
+      "__proto__" in names ->
+        {:error, {:denied_field_name, "__proto__"}}
+
       names != Enum.uniq(names) ->
         {:error, {:calc_name_duplicate, duplicate(names)}}
 
@@ -131,6 +135,10 @@ defmodule AshSurface.Compiler.CalculationSchema do
 
         arg = Enum.find(args, &(not is_binary(arg_field(&1, :name)))) ->
           {:error, {:arg_name_invalid, name, arg}}
+
+        # ZodGuard denies `"__proto__"` as an object key; refuse up front, typed.
+        "__proto__" in arg_names ->
+          {:error, {:denied_field_name, "__proto__"}}
 
         arg_names != Enum.uniq(arg_names) ->
           {:error, {:arg_name_duplicate, name, duplicate(arg_names)}}
@@ -229,8 +237,11 @@ defmodule AshSurface.Compiler.CalculationSchema do
   end
 
   defp has_default?(arg) do
-    arg_field(arg, :has_default) == true or arg_field(arg, :has_default?) == true or
-      Map.has_key?(arg, :default) or Map.has_key?(arg, "default")
+    case {arg_field(arg, :has_default), arg_field(arg, :has_default?)} do
+      {bool, _} when is_boolean(bool) -> bool
+      {_, bool} when is_boolean(bool) -> bool
+      _ -> not is_nil(arg_field(arg, :default))
+    end
   end
 
   defp kind_string(kind) when is_atom(kind) and not is_nil(kind), do: Atom.to_string(kind)
@@ -473,7 +484,12 @@ defmodule AshSurface.Compiler.CalculationSchema do
   defp arg_field(map, key) when is_map(map), do: fetch(map, key)
   defp agg_field(map, key) when is_map(map), do: fetch(map, key)
 
-  defp fetch(map, key), do: Map.get(map, key) || Map.get(map, Atom.to_string(key))
+  defp fetch(map, key) do
+    case Map.fetch(map, key) do
+      {:ok, value} -> value
+      :error -> Map.get(map, Atom.to_string(key))
+    end
+  end
 
   defp duplicate(names) do
     names |> Enum.frequencies() |> Enum.find(fn {_n, c} -> c > 1 end) |> elem(0)

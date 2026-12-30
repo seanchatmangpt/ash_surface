@@ -114,7 +114,7 @@ defmodule AshSurface.TS.InferenceTscTest do
         |> String.split("\n")
         |> Enum.with_index(1)
         |> Enum.flat_map(fn {line, n} ->
-          case Regex.run(~r{// @error(?: (TS\d+))?\s*$}, line) do
+          case Regex.run(~r{// @error(?: (TS\d+))?\s*\z}, line) do
             nil -> []
             [_] -> [{n, nil}]
             [_, code] -> [{n, code}]

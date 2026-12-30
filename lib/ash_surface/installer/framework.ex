@@ -54,12 +54,19 @@ if Code.ensure_loaded?(Igniter) do
 
     defp dep?(igniter, name) do
       Enum.any?(~w(assets/package.json package.json), fn path ->
-        with true <- Igniter.exists?(igniter, path),
-             {:ok, pkg} <- igniter.rewrite |> Rewrite.source!(path) |> content() |> Jason.decode() do
-          Map.has_key?(Map.get(pkg, "dependencies", %{}), name) or
-            Map.has_key?(Map.get(pkg, "devDependencies", %{}), name)
-        else
-          _ -> false
+        case Igniter.exists?(igniter, path) do
+          false ->
+            false
+
+          true ->
+            case igniter.rewrite |> Rewrite.source!(path) |> content() |> Jason.decode() do
+              {:ok, pkg} ->
+                Map.has_key?(Map.get(pkg, "dependencies", %{}), name) or
+                  Map.has_key?(Map.get(pkg, "devDependencies", %{}), name)
+
+              {:error, %Jason.DecodeError{}} ->
+                false
+            end
         end
       end)
     end

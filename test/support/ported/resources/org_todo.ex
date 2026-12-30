@@ -187,7 +187,7 @@ defmodule AshSurface.Ported.OrgTodo do
 
       argument :phone_number, :string do
         allow_nil?(false)
-        constraints(match: ~r/^\+?[1-9]\d{1,14}$/)
+        constraints(match: ~r/^\+?[1-9]\d{1,14}\z/)
       end
 
       argument :hex_color, :string do
@@ -202,12 +202,12 @@ defmodule AshSurface.Ported.OrgTodo do
 
       argument :version, :string do
         allow_nil?(false)
-        constraints(match: ~r/^\d+\.\d+\.\d+$/)
+        constraints(match: ~r/^\d+\.\d+\.\d+\z/)
       end
 
       argument :case_insensitive_code, :string do
         allow_nil?(false)
-        constraints(match: ~r/^[A-Z]{3}-\d{4}$/i)
+        constraints(match: ~r/^[A-Z]{3}-\d{4}\z/i)
       end
 
       argument :optional_url, :string do

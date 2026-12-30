@@ -53,7 +53,7 @@ defmodule AshSurface.Health do
 
   @required_apps [:ash_surface, :ash, :spark, :jason]
 
-  @digest_algorithm "sha256-canonical-term"
+  @digest_algorithm "sha512-canonical-term"
 
   @type check_result :: %{
           name: atom(),
@@ -195,8 +195,8 @@ defmodule AshSurface.Health do
   # Deep normalization to the exact JSON isomorphism: string keys, atom values
   # (status atoms like :enoent, app names) become strings; binaries, numbers,
   # booleans, and nil pass through unchanged.
-  defp json_shape(value) when is_binary(value) or is_number(value) or is_nil(value), do: value
-  defp json_shape(value) when is_boolean(value) or is_atom(value), do: to_string(value)
+  defp json_shape(value) when is_binary(value) or is_number(value) or is_boolean(value) or is_nil(value), do: value
+  defp json_shape(value) when is_atom(value), do: to_string(value)
   defp json_shape(value) when is_list(value), do: Enum.map(value, &json_shape/1)
 
   defp json_shape(value) when is_map(value) do
@@ -256,20 +256,29 @@ defmodule AshSurface.Health do
   # Observation only: validate the caller-supplied observation target without
   # touching anything.
   defp validate_runtime_path_option(opts) do
-    case Keyword.fetch(opts, :runtime_path) do
-      {:ok, path} when is_binary(path) ->
-        :ok
+    if Keyword.keyword?(opts) do
+      case Keyword.fetch(opts, :runtime_path) do
+        {:ok, path} when is_binary(path) ->
+          :ok
 
-      {:ok, other} ->
-        {:error,
-         %{
-           standing: :REFUSED_INVALID_OPTION,
-           reason: {:runtime_path_must_be_binary, other},
-           authority_boundary: :OBSERVE
-         }}
+        {:ok, other} ->
+          {:error,
+           %{
+             standing: :REFUSED_INVALID_OPTION,
+             reason: {:runtime_path_must_be_binary, other},
+             authority_boundary: :OBSERVE
+           }}
 
-      :error ->
-        :ok
+        :error ->
+          :ok
+      end
+    else
+      {:error,
+       %{
+         standing: :REFUSED_INVALID_OPTION,
+         reason: {:options_must_be_keyword_list, opts},
+         authority_boundary: :OBSERVE
+       }}
     end
   end
 
@@ -277,8 +286,17 @@ defmodule AshSurface.Health do
   # depends on actually resolve on this install?
   defp runtime_check(path) do
     case File.stat(path) do
-      {:ok, %{size: bytes}} ->
+      {:ok, %File.Stat{type: :regular, size: bytes}} when bytes > 0 ->
         %{name: :runtime_present, status: :ok, detail: %{path: path, bytes: bytes}}
+
+      {:ok, %File.Stat{type: type, size: bytes}} ->
+        reason = if type == :regular, do: :empty_file, else: :not_regular_file
+
+        %{
+          name: :runtime_present,
+          status: :error,
+          detail: %{path: path, type: type, bytes: bytes, reason: reason}
+        }
 
       {:error, reason} ->
         %{name: :runtime_present, status: :error, detail: %{path: path, reason: reason}}
@@ -312,5 +330,5 @@ defmodule AshSurface.Health do
     end
   end
 
-  defp content_digest(contract), do: AshSurface.Digest.content_digest(contract)
+  defp content_digest(contract), do: AshSurface.Digest.content_digest_sha512(contract)
 end

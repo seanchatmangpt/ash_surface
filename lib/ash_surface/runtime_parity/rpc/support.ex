@@ -100,16 +100,35 @@ defmodule AshSurface.RuntimeParity.Rpc.Support do
 
   @doc "Client name for an action argument per the resource `argument_names` option, else the atom."
   def mapped_argument_name(resource, action_name, input_name) do
-    with true <- Compat.ash_resource?(resource),
-         true <- AshSurface.Resource in Spark.extensions(resource),
-         names when is_list(names) <- AshSurface.Resource.Info.argument_names(resource),
-         per_action when is_list(per_action) <- Keyword.get(names, action_name),
-         name when is_binary(name) <- Keyword.get(per_action, input_name) do
-      name
-    else
-      _ -> input_name
+    case Compat.ash_resource?(resource) === true and
+           AshSurface.Resource in Spark.extensions(resource) do
+      true ->
+        lookup_argument_name(
+          AshSurface.Resource.Info.argument_names(resource),
+          action_name,
+          input_name
+        )
+
+      false ->
+        input_name
     end
   end
+
+  defp lookup_argument_name(names, action_name, input_name) when is_list(names) do
+    case Keyword.get(names, action_name) do
+      per_action when is_list(per_action) ->
+        case Keyword.get(per_action, input_name) do
+          name when is_binary(name) -> name
+          non_binary when not is_binary(non_binary) -> input_name
+        end
+
+      non_list when not is_list(non_list) ->
+        input_name
+    end
+  end
+
+  defp lookup_argument_name(non_list, _action_name, input_name) when not is_list(non_list),
+    do: input_name
 
   def action_supports_pagination?(action),
     do: action.type == :read and not Map.get(action, :get?, false) and is_map(pagination(action))

@@ -1,4 +1,4 @@
-# Deterministic CycloneDX 1.5 SBOM generator for ash_surface.
+# Deterministic CycloneDX 1.6 SBOM generator for ash_surface.
 #
 # Reads ONLY committed lockfiles (mix.lock, package-lock.json) and the
 # `@version` attribute of mix.exs. No network, no environment, no clock, no
@@ -24,7 +24,7 @@ unless Code.ensure_loaded?(AshSurface.SBOM) do
 
       %{
         "bomFormat" => "CycloneDX",
-        "specVersion" => "1.5",
+        "specVersion" => "1.6",
         "version" => 1,
         "serialNumber" => serial(components),
         "metadata" => %{

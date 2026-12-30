@@ -191,9 +191,21 @@ defmodule AshSurface.Transport do
   """
   @spec facts_from_profile(term()) :: {:ok, map()} | {:error, term()}
   def facts_from_profile(profile) when is_map(profile) do
-    case Map.get(profile, "transportFacts") || Map.get(profile, :transportFacts) do
+    raw =
+      case Map.fetch(profile, "transportFacts") do
+        {:ok, value} ->
+          value
+
+        :error ->
+          case Map.fetch(profile, :transportFacts) do
+            {:ok, value} -> value
+            :error -> nil
+          end
+      end
+
+    case raw do
       nil -> {:ok, %{}}
-      raw -> admit_facts(raw)
+      facts -> admit_facts(facts)
     end
   end
 
@@ -320,7 +332,7 @@ defmodule AshSurface.Transport do
         end
       end)
 
-    winner || declared_order_winner(a, b, declared)
+    (winner || declared_order_winner(a, b, declared)) == a
   end
 
   defp declared_order_winner(a, b, declared) do
@@ -338,7 +350,7 @@ defmodule AshSurface.Transport do
   # binary-key shape (`%{"http" => %{"cost" => "low"}}`); `nil`-valued facts
   # are dropped as "not delegated"; anything outside the admitted vocabulary
   # is a typed refusal.
-  defp admit_facts(facts) when is_map(facts) do
+  defp admit_facts(facts) when is_map(facts) and not is_struct(facts) do
     Enum.reduce_while(facts, {:ok, %{}}, fn
       {transport, dimensions}, {:ok, acc} ->
         with {:ok, transport} <- transport_key(transport),
@@ -352,18 +364,22 @@ defmodule AshSurface.Transport do
 
   defp admit_facts(_facts), do: {:error, :facts_must_be_a_map}
 
-  defp admit_dimensions(transport, dimensions) when is_map(dimensions) do
-    Enum.reduce_while(dimensions, {:ok, %{}}, fn
-      {_dimension, nil}, {:ok, acc} ->
-        {:cont, {:ok, acc}}
+  defp admit_dimensions(transport, dimensions)
+       when is_map(dimensions) and not is_struct(dimensions) do
+    Enum.reduce_while(dimensions, {:ok, %{}}, fn {dimension, class}, {:ok, acc} ->
+      case dimension_key(transport, dimension) do
+        {:ok, _dimension} when is_nil(class) ->
+          {:cont, {:ok, acc}}
 
-      {dimension, class}, {:ok, acc} ->
-        with {:ok, dimension} <- dimension_key(transport, dimension),
-             {:ok, class} <- class_key(transport, dimension, class) do
-          {:cont, {:ok, Map.put(acc, dimension, class)}}
-        else
-          {:error, _reason} = error -> {:halt, error}
-        end
+        {:ok, dimension} ->
+          case class_key(transport, dimension, class) do
+            {:ok, class} -> {:cont, {:ok, Map.put(acc, dimension, class)}}
+            {:error, _reason} = error -> {:halt, error}
+          end
+
+        {:error, _reason} = error ->
+          {:halt, error}
+      end
     end)
   end
 

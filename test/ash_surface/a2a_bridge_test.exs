@@ -40,17 +40,21 @@ defmodule AshSurface.A2ABridgeTest do
   describe "agent_card_fragment/2" do
     test "builds a real %A2A.AgentCard{} from the resource's compiled index" do
       assert {:ok, %A2A.AgentCard{} = card} =
-               AshSurface.A2ABridge.agent_card_fragment(BridgeMilestone)
+               AshSurface.A2ABridge.agent_card_fragment(BridgeMilestone,
+                 url: "https://surface.example.com"
+               )
 
       assert card.name == "ash_surface"
       assert card.version == AshSurface.schema_version()
-      assert card.url == "http://localhost:4000"
+      assert card.url == "https://surface.example.com"
       assert String.contains?(card.description, AshSurface.schema_version())
     end
 
     test "skills are the resource's real public actions, canonically id'd" do
       assert {:ok, %A2A.AgentCard{skills: skills}} =
-               AshSurface.A2ABridge.agent_card_fragment(BridgeMilestone)
+               AshSurface.A2ABridge.agent_card_fragment(BridgeMilestone,
+                 url: "https://surface.example.com"
+               )
 
       skill_ids = Enum.map(skills, & &1.id)
 
@@ -76,7 +80,9 @@ defmodule AshSurface.A2ABridgeTest do
 
     test "refuses a resource without the AshA2A extension, fail-closed" do
       assert {:error, :not_compiled} =
-               AshSurface.A2ABridge.agent_card_fragment(AshSurface.Fixtures.VolunteerMilestone)
+               AshSurface.A2ABridge.agent_card_fragment(AshSurface.Fixtures.VolunteerMilestone,
+                 url: "https://surface.example.com"
+               )
     end
   end
 

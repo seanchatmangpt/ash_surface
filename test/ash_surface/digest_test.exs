@@ -151,7 +151,7 @@ defmodule AshSurface.DigestTest do
   defp shadow_digest(contract) do
     contract
     |> shadow_canonical_term()
-    |> :erlang.term_to_binary()
+    |> :erlang.term_to_binary([:deterministic])
     |> then(&:crypto.hash(:sha256, &1))
     |> Base.encode16(case: :lower)
   end

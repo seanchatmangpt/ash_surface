@@ -33,12 +33,17 @@ defmodule AshSurface.Compiler.ErrorSchema do
     formatter = Keyword.get(opts, :formatter, :camel_case)
 
     Enum.map(@base_fields, fn {name, expr} ->
-      {ErrorFormatter.format_name(name, formatter), expr}
+      formatted = ErrorFormatter.format_name(name, formatter)
+      reject_proto!(formatted)
+      {formatted, expr}
     end)
   end
 
-  defp type_key(opts),
-    do: ErrorFormatter.format_name("type", Keyword.get(opts, :formatter, :camel_case))
+  defp type_key(opts) do
+    key = ErrorFormatter.format_name("type", Keyword.get(opts, :formatter, :camel_case))
+    reject_proto!(key)
+    key
+  end
 
   @doc "Base error object (no discriminator)."
   @spec base(keyword()) :: String.t()
@@ -79,7 +84,11 @@ defmodule AshSurface.Compiler.ErrorSchema do
 
     body =
       fields
-      |> Enum.map(&ErrorFormatter.format_name(&1, formatter))
+      |> Enum.map(fn field ->
+        name = ErrorFormatter.format_name(field, formatter)
+        reject_proto!(name)
+        name
+      end)
       |> Enum.uniq()
       |> Enum.sort()
       |> Enum.map(&{&1, "z.array(z.string()).optional()"})
@@ -94,9 +103,12 @@ defmodule AshSurface.Compiler.ErrorSchema do
   """
   @spec carry([String.t() | atom()], keyword()) :: String.t()
   def carry(fields, opts \\ []) do
-    key = ErrorFormatter.format_name("field_errors", Keyword.get(opts, :formatter, :camel_case))
+    formatter = Keyword.get(opts, :formatter, :camel_case)
+    key = ErrorFormatter.format_name("field_errors", formatter)
+    reject_proto!(key)
+    field_errors_expr = field_errors(fields, opts)
 
-    "z.object({errors: z.array(#{union(opts)}), #{key}: #{field_errors(fields, opts)}.optional()})#{mode(opts, ".strict()")}"
+    "z.object({errors: z.array(#{union(opts)}), #{key}: #{field_errors_expr}.optional()})#{mode(opts, ".strict()")}"
   end
 
   @doc "Per-action schemas: `%{action => field_errors_expression}` from `%{action => fields}`."
@@ -107,29 +119,35 @@ defmodule AshSurface.Compiler.ErrorSchema do
   end
 
   @doc """
-  Full contract: `{:ok, %{base:, variants:, union:, field_errors:}}` with
-  every expression proven by ZodGuard, else `{:error, {:zod_guard_refused, expr, reason}}`.
+  Full contract: `{:ok, %{base:, variants:, union:, field_errors:, carry:}}` with
+  every expression proven by ZodGuard, else `{:error, {:zod_guard_refused, expr, reason}}`
+  or `{:error, {:denied_field_name, name}}`.
   """
   @spec render(map(), keyword()) :: {:ok, map()} | {:error, term()}
   def render(actions \\ %{}, opts \\ []) do
-    result = %{
-      base: base(opts),
-      variants: Map.new(variants(opts)),
-      union: union(opts),
-      field_errors: action_field_errors(actions, opts),
-      carry: Map.new(actions, fn {a, f} -> {to_string(a), carry(f, opts)} end)
-    }
+    try do
+      result = %{
+        base: base(opts),
+        variants: Map.new(variants(opts)),
+        union: union(opts),
+        field_errors: action_field_errors(actions, opts),
+        carry: Map.new(actions, fn {a, f} -> {to_string(a), carry(f, opts)} end)
+      }
 
-    exprs =
-      [result.base, result.union] ++
-        Map.values(result.variants) ++ Map.values(result.field_errors) ++ Map.values(result.carry)
+      exprs =
+        [result.base, result.union] ++
+          Map.values(result.variants) ++
+          Map.values(result.field_errors) ++ Map.values(result.carry)
 
-    Enum.find_value(exprs, {:ok, result}, fn expr ->
-      case ZodGuard.expression(expr) do
-        :ok -> nil
-        {:error, reason} -> {:error, {:zod_guard_refused, expr, reason}}
-      end
-    end)
+      Enum.find_value(exprs, {:ok, result}, fn expr ->
+        case ZodGuard.expression(expr) do
+          :ok -> nil
+          {:error, reason} -> {:error, {:zod_guard_refused, expr, reason}}
+        end
+      end)
+    catch
+      {:denied_field_name, name} -> {:error, {:denied_field_name, name}}
+    end
   end
 
   # Explicit `:object_mode` opt (:strip | :strict | :passthrough) wins; unset keeps the
@@ -145,7 +163,16 @@ defmodule AshSurface.Compiler.ErrorSchema do
     Enum.map_join(fields, ", ", fn {name, expr} -> "#{key(name)}: #{expr}" end)
   end
 
+  defp reject_proto!("__proto__") do
+    throw({:denied_field_name, "__proto__"})
+  end
+
+  defp reject_proto!(_name), do: :ok
+
   defp key(name) do
-    if Regex.match?(~r/\A[A-Za-z_$][A-Za-z0-9_$]*\z/, name), do: name, else: Jason.encode!(name)
+    if Regex.match?(~r/\A[A-Za-z_$][A-Za-z0-9_$]*\z/, name) and
+         not String.starts_with?(name, "__"),
+       do: name,
+       else: Jason.encode!(name)
   end
 end

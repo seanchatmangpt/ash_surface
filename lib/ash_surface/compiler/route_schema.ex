@@ -20,6 +20,7 @@ defmodule AshSurface.Compiler.RouteSchema do
 
   Admission errors: `{:duplicate_route, verb, path}`,
   `{:duplicate_route_name, name, scope_prefix}`,
+  `{:invalid_route_method, name, method}`,
   `{:path_param_missing_arg, route, param}`, `{:path_param_nullable, route, param}`,
   `{:path_param_sometimes_present, route, param}`.
   """
@@ -28,6 +29,7 @@ defmodule AshSurface.Compiler.RouteSchema do
   alias AshSurface.Compiler.ZodType
 
   @query_verbs ~w(get head)
+  @valid_verbs ~w(get head post put patch delete options)
 
   @doc """
   Builds descriptors. Options (defaults read from `AshSurface.Config`):
@@ -38,7 +40,7 @@ defmodule AshSurface.Compiler.RouteSchema do
     * `:mode` - `:full | :paths_only` (`typed_controller_mode`). `:paths_only` drops the
       params/query/body/response schemas and keeps path descriptors.
     * `:namespace` - controller-level default namespace; a route's own `namespace` wins.
-    * `:verify` - `true` runs `RouteSchema.Verifier.verify/1` first (default `false`).
+    * `:verify` - `true` runs `RouteSchema.Verifier.verify/1` first (default `true`).
   """
   @spec build([map()], keyword()) :: {:ok, [map()]} | {:error, term()}
   def build(routes, opts \\ [])
@@ -47,17 +49,23 @@ defmodule AshSurface.Compiler.RouteSchema do
     base = Keyword.get_lazy(opts, :base_path, &AshSurface.Config.typed_controller_base_path/0)
     mode = Keyword.get_lazy(opts, :mode, &AshSurface.Config.typed_controller_mode/0)
 
-    with :ok <- if(opts[:verify], do: __MODULE__.Verifier.verify(routes), else: :ok),
+    with :ok <- verify_routes(routes, Keyword.get(opts, :verify, true)),
          routes = default_namespace(routes, opts[:namespace]),
+         :ok <- check_methods(routes),
          :ok <- check_duplicates(routes),
          :ok <- check_names(routes),
          :ok <- check_valibot_names(routes),
+         :ok <- check_zod_names(routes),
          {:ok, built} <- build_all(routes) do
       {:ok, Enum.map(built, &apply_base_and_mode(&1, base, mode))}
     end
   end
 
   def build(other, _opts), do: {:error, {:routes_not_a_list, other}}
+
+  defp verify_routes(routes, true), do: __MODULE__.Verifier.verify(routes)
+  defp verify_routes(_routes, false), do: :ok
+  defp verify_routes(_routes, other), do: {:error, {:invalid_verify_option, other}}
 
   # Controller-level default `namespace` (ash_typescript `typed_controller.namespace`): a route's
   # own namespace wins; routes without one inherit the default.
@@ -66,20 +74,29 @@ defmodule AshSurface.Compiler.RouteSchema do
 
   defp default_namespace(routes, _ns), do: routes
 
-  # `valibot_schema_name` is carried verbatim into the descriptor, so it must be a JS identifier.
-  defp check_valibot_names(routes) do
+  # `valibot_schema_name` and `zod_schema_name` are carried verbatim (`zod_schema_name` is
+  # interpolated into `export const #{zname} = ...;`), so both must be safe JS identifiers.
+  defp check_valibot_names(routes),
+    do: check_schema_name(routes, "valibot_schema_name", :invalid_valibot_schema_name, false)
+
+  defp check_zod_names(routes),
+    do: check_schema_name(routes, "zod_schema_name", :invalid_zod_schema_name, true)
+
+  defp check_schema_name(routes, key, error_tag, reject_dunder?) do
     Enum.find_value(routes, :ok, fn route ->
-      case route["valibot_schema_name"] do
+      case route[key] do
         nil ->
           nil
 
         name when is_binary(name) ->
-          if name =~ ~r/\A[A-Za-z_$][A-Za-z0-9_$]*\z/,
-            do: nil,
-            else: {:error, {:invalid_valibot_schema_name, route["name"], name}}
+          valid? =
+            name =~ ~r/\A[A-Za-z_$][A-Za-z0-9_$]*\z/ and
+              not (reject_dunder? and String.starts_with?(name, "__"))
+
+          if valid?, do: nil, else: {:error, {error_tag, route["name"], name}}
 
         other ->
-          {:error, {:invalid_valibot_schema_name, route["name"], other}}
+          {:error, {error_tag, route["name"], other}}
       end
     end)
   end
@@ -146,7 +163,31 @@ defmodule AshSurface.Compiler.RouteSchema do
   @spec introspect_router(module()) :: {:ok, [map()]} | {:error, term()}
   defdelegate introspect_router(router), to: Introspector
 
-  defp verb(route), do: route |> Map.get("method", "get") |> to_string() |> String.downcase()
+  defp check_methods(routes) do
+    Enum.find_value(routes, :ok, fn route ->
+      method = Map.get(route, "method")
+
+      case parse_verb(method) do
+        {:ok, _} -> nil
+        :error -> {:error, {:invalid_route_method, route["name"], method}}
+      end
+    end)
+  end
+
+  defp parse_verb(v) when is_binary(v) do
+    down = String.downcase(v)
+    if down in @valid_verbs, do: {:ok, down}, else: :error
+  end
+
+  defp parse_verb(v) when is_atom(v) and not is_nil(v) and not is_boolean(v),
+    do: v |> Atom.to_string() |> parse_verb()
+
+  defp parse_verb(_), do: :error
+
+  defp verb(route) do
+    {:ok, v} = parse_verb(Map.fetch!(route, "method"))
+    v
+  end
 
   defp check_duplicates(routes) do
     routes
@@ -203,7 +244,8 @@ defmodule AshSurface.Compiler.RouteSchema do
          by_name = Map.new(args, &{&1["name"], &1}),
          :ok <- check_path_params(name, pparams, by_name),
          :ok <- check_mounts(name, pparams, by_name, route["mounts"]),
-         :ok <- check_emitted(name, args) do
+         :ok <- check_emitted(name, args),
+         {:ok, resp} <- response(route) do
       {path_args, rest} = Enum.split_with(args, &(&1["name"] in pparams))
       m = verb(route)
       {query, body} = if m in @query_verbs, do: {rest, []}, else: {[], rest}
@@ -223,9 +265,9 @@ defmodule AshSurface.Compiler.RouteSchema do
          "params" => object(path_args, :path),
          "query" => object(query, :query),
          "body" => object(body, :input),
-         "response" => response(route)
+         "response" => resp
        }
-       |> Map.merge(presentation(route))}
+       |> Map.merge(presentation(route, resp))}
     end
   end
 
@@ -233,7 +275,7 @@ defmodule AshSurface.Compiler.RouteSchema do
   # namespace/zod_schema_name). `description` is also applied to the response fragment as
   # `.describe(...)`; `jsdoc` renders `@deprecated`/`@see`; `schema_declaration` names the
   # response schema const. Absent options add no keys.
-  defp presentation(route) do
+  defp presentation(route, resp) do
     desc = str(route["description"])
     dep = route["deprecated"]
     see = str(route["see"])
@@ -248,7 +290,6 @@ defmodule AshSurface.Compiler.RouteSchema do
     |> put_if("valibot_schema_name", str(route["valibot_schema_name"]))
     |> put_if("jsdoc", jsdoc(desc, dep, see))
     |> then(fn m ->
-      resp = response(route)
       resp = if desc, do: resp <> ".describe(" <> Jason.encode!(desc) <> ")", else: resp
       m = if desc, do: Map.put(m, "response", resp), else: m
       if zname, do: Map.put(m, "schema_declaration", "export const #{zname} = #{resp};"), else: m
@@ -289,9 +330,16 @@ defmodule AshSurface.Compiler.RouteSchema do
           {:halt, {:error, {:denied_argument_name, route, "__proto__"}}}
 
         n when is_binary(n) and n != "" ->
-          if MapSet.member?(seen, n),
-            do: {:halt, {:error, {:duplicate_argument, route, n}}},
-            else: {:cont, MapSet.put(seen, n)}
+          cond do
+            emitted_name(a) == "__proto__" ->
+              {:halt, {:error, {:denied_argument_name, route, "__proto__"}}}
+
+            MapSet.member?(seen, n) ->
+              {:halt, {:error, {:duplicate_argument, route, n}}}
+
+            true ->
+              {:cont, MapSet.put(seen, n)}
+          end
 
         other ->
           {:halt, {:error, {:argument_without_name, route, other}}}
@@ -362,10 +410,17 @@ defmodule AshSurface.Compiler.RouteSchema do
   defp inverse(args), do: Map.new(args, &{emitted_name(&1), &1["name"]})
 
   defp check_emitted(route, args) do
-    AshSurface.Compiler.EmittedKeys.check(
-      Enum.map(args, &{&1["name"], emitted_name(&1)}),
-      {:route, route}
-    )
+    if args == [] do
+      :ok
+    else
+      entries = Enum.map(args, &{&1["name"], emitted_name(&1)})
+
+      if Enum.any?(entries, fn {raw, emitted} -> raw == "__proto__" or emitted == "__proto__" end) do
+        {:error, {:denied_argument_name, route, "__proto__"}}
+      else
+        AshSurface.Compiler.EmittedKeys.check(entries, {:route, route})
+      end
+    end
   end
 
   defp object(args, mode) do
@@ -382,7 +437,10 @@ defmodule AshSurface.Compiler.RouteSchema do
   # JS object-literal key: bare identifier when safe, JSON-quoted otherwise.
   # `__proto__` never reaches here: check_arguments/2 refuses it (ZodGuard denies the key).
   defp object_key(name) do
-    if Regex.match?(~r/\A[A-Za-z_$][A-Za-z0-9_$]*\z/, name), do: name, else: Jason.encode!(name)
+    if Regex.match?(~r/\A[A-Za-z_$][A-Za-z0-9_$]*\z/, name) and
+         not String.starts_with?(name, "__"),
+       do: name,
+       else: Jason.encode!(name)
   end
 
   # Path and query values arrive as strings over HTTP. ash_typescript has no
@@ -432,12 +490,10 @@ defmodule AshSurface.Compiler.RouteSchema do
   defp typed_fragment(defn) do
     defn = wrap_bare_fields(defn)
 
-    with true <- declared_fields?(defn),
-         true <- AshSurface.Compiler.EmbeddedSchema.container?(defn),
-         {:ok, expr} <- AshSurface.Compiler.EmbeddedSchema.render(defn) do
-      expr
+    if declared_fields?(defn) and AshSurface.Compiler.EmbeddedSchema.container?(defn) do
+      AshSurface.Compiler.EmbeddedSchema.render(defn)
     else
-      _ -> ZodType.fragment(defn)
+      {:ok, ZodType.fragment(defn)}
     end
   end
 

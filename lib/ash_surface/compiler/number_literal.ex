@@ -25,7 +25,7 @@ defmodule AshSurface.Compiler.NumberLiteral do
   def render!(n) when is_integer(n) do
     render!(n * 1.0)
   rescue
-    ArithmeticError -> raise ArgumentError, "integer #{n} is not representable as a finite double"
+    ArithmeticError -> raise ArgumentError, "integer is not representable as a finite double"
   end
 
   def render!(f) when is_float(f) do
@@ -37,7 +37,14 @@ defmodule AshSurface.Compiler.NumberLiteral do
     end
   end
 
-  def render!(other), do: raise(ArgumentError, "not a number: #{inspect(other)}")
+  def render!(other), do: raise(ArgumentError, "not a number: #{kind_label(other)}")
+
+  defp kind_label(v) when is_binary(v), do: "binary"
+  defp kind_label(v) when is_atom(v), do: "atom"
+  defp kind_label(v) when is_map(v), do: "map"
+  defp kind_label(v) when is_list(v), do: "list"
+  defp kind_label(v) when is_tuple(v), do: "tuple"
+  defp kind_label(_v), do: "term"
 
   # Shortest round-trip digits via Float.to_string/1, normalised to
   # {sign, digit_string_without_trailing_zeros, n} meaning 0.DIGITS * 10^n.

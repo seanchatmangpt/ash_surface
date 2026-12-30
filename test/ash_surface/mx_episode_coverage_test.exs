@@ -39,10 +39,12 @@ defmodule AshSurface.MXEpisodeCoverageTest do
         planning_episode: planning,
         event: event,
         surface: surface,
-        receipt_hash: String.duplicate("7", 64),
+        receipt_hash: "sha512:" <> String.duplicate("7", 128),
         subject_repo: "zoela_phx",
         subject_head: "9a1b2c",
-        consequence_id: "t1"
+        consequence_id: "t1",
+        resulting_standing: "ALIVE",
+        cost_score: 1.0
       },
       overrides
     )

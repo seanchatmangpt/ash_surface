@@ -530,7 +530,7 @@ defmodule AshSurface.Resource.Validator do
   end
 
   # Typed query law (zod port wave3-09): name, action and fields admission.
-  @valid_name ~r/^[a-z][a-z0-9_]*$/
+  @valid_name ~r/\A[a-z][a-z0-9_]*\z/
 
   defp typed_query_refusals(_compiled, []), do: []
 
@@ -638,16 +638,18 @@ defmodule AshSurface.Resource.Validator do
         []
 
       names ->
-        with {:ok, map} <- keyword_map(names, "field_names"),
-             {:error, reason} <-
-               AshSurface.FieldName.Mapping.build(
-                 fields: public_field_names(resource),
-                 field_names: map
-               ) do
-          [mapping_refusal("invalid_field_names", "field_names", reason)]
-        else
-          {:invalid, detail} -> [refusal("invalid_field_names", detail)]
-          _ok -> []
+        case keyword_map(names, "field_names") do
+          {:ok, map} ->
+            case AshSurface.FieldName.Mapping.build(
+                   fields: public_field_names(resource),
+                   field_names: map
+                 ) do
+              {:ok, _mapping} -> []
+              {:error, reason} -> [mapping_refusal("invalid_field_names", "field_names", reason)]
+            end
+
+          {:invalid, detail} ->
+            [refusal("invalid_field_names", detail)]
         end
     end
   end
@@ -678,22 +680,36 @@ defmodule AshSurface.Resource.Validator do
   defp action_argument_refusals(resource, action_name, arg_names) do
     action = is_atom(action_name) && Ash.Resource.Info.action(resource, action_name)
 
-    with %{} <- action,
-         {:ok, map} <- keyword_map(arg_names, "argument_names[#{inspect(action_name)}]"),
-         {:error, reason} <-
-           AshSurface.FieldName.Mapping.verify_names(map, Enum.map(action.arguments, & &1.name)) do
-      [
-        mapping_refusal(
-          "invalid_argument_names",
-          "argument_names[#{inspect(action_name)}]",
-          reason
-        )
-      ]
-    else
-      nil -> [unknown_action_names(action_name)]
-      false -> [unknown_action_names(action_name)]
-      {:invalid, detail} -> [refusal("invalid_argument_names", detail)]
-      _ok -> []
+    case action do
+      %{} ->
+        case keyword_map(arg_names, "argument_names[#{inspect(action_name)}]") do
+          {:ok, map} ->
+            case AshSurface.FieldName.Mapping.verify_names(
+                   map,
+                   Enum.map(action.arguments, & &1.name)
+                 ) do
+              :ok ->
+                []
+
+              {:error, reason} ->
+                [
+                  mapping_refusal(
+                    "invalid_argument_names",
+                    "argument_names[#{inspect(action_name)}]",
+                    reason
+                  )
+                ]
+            end
+
+          {:invalid, detail} ->
+            [refusal("invalid_argument_names", detail)]
+        end
+
+      nil ->
+        [unknown_action_names(action_name)]
+
+      false ->
+        [unknown_action_names(action_name)]
     end
   end
 

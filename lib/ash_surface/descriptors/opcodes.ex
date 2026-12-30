@@ -72,7 +72,7 @@ defmodule AshSurface.Generated.Opcodes do
     [21]     scalar_tag     : u8 (0 = Empty, 1 = UsdCentsU64, 2 = DigestHex256, 3 = WireRefBytes)
     [22..24] reserved       : u16 (0)
     [24..32] scalar_u64     : u64 (e.g. settled_cents)
-    [32..64] digest_32      : [32]u8 (raw 32-byte BLAKE3 or UTF-8 wire ref bytes, zero-padded)
+    [32..64] digest_32      : [32]u8 (opaque 32-byte payload or UTF-8 wire ref bytes, zero-padded; ABI v1 64B row)
   """
   @spec pack_row_64b(
           non_neg_integer(),

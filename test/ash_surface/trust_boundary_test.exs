@@ -27,10 +27,12 @@ defmodule AshSurface.TrustBoundaryTest do
         PlanningEpisode.create("ws:trust", planner_identity: "ash_pplan", policy_identity: "p:1"),
       event: Event.create(observation.exact_subject, 1, "state.changed"),
       surface: surface,
-      receipt_hash: String.duplicate("7", 64),
+      receipt_hash: "sha512:" <> String.duplicate("7", 128),
       subject_repo: "r",
       subject_head: "h",
-      consequence_id: "c"
+      consequence_id: "c",
+      resulting_standing: "ALIVE",
+      cost_score: 1.0
     }
   end
 
@@ -49,7 +51,7 @@ defmodule AshSurface.TrustBoundaryTest do
 
     test "refuses a well-formed but forged digest" do
       surface = real_surface()
-      forged = String.duplicate("a", 64)
+      forged = "sha512:" <> String.duplicate("a", 128)
       {:ok, ir} = IR.from_surface(%{surface | digest: forged})
 
       assert {:error, {:surface_digest_mismatch, ^forged, actual}} = IR.to_surface(ir)
@@ -68,7 +70,7 @@ defmodule AshSurface.TrustBoundaryTest do
     end
 
     test "a forged surface never reaches a surface-consuming projector" do
-      forged = %{real_surface() | digest: String.duplicate("b", 64)}
+      forged = %{real_surface() | digest: "sha512:" <> String.duplicate("b", 128)}
       {:ok, ir} = IR.from_surface(forged)
 
       assert {:error, {:surface_digest_mismatch, _, _}} =
@@ -91,7 +93,7 @@ defmodule AshSurface.TrustBoundaryTest do
     end
 
     test "refuses a well-formed digest that does not address the contract" do
-      forged = String.duplicate("a", 64)
+      forged = "sha512:" <> String.duplicate("a", 128)
       surface = %{real_surface() | digest: forged}
 
       assert {:error, {:surface_digest_mismatch, ^forged, actual}} =

@@ -42,13 +42,15 @@ defmodule AshSurface.Projectors.ARIA do
 
   @behaviour AshSurface.Projector.IR
 
+  alias AshSurface.CanonicalJSON
   alias AshSurface.IR
   alias AshSurface.Projector.IREntry
 
   @calver "26.10.8"
   @default_prefix "ash_surface_aria"
+  @floors [:house, :wcag_22_aa]
   @politeness ~w(polite assertive off)
-  @reserved ~w(inputs live role)
+  @reserved ~w(inputs live role target_size target-size)
 
   @doc """
   Projects one IR (or a list of IRs) into the ARIA contract map.
@@ -59,6 +61,8 @@ defmodule AshSurface.Projectors.ARIA do
     emitted file is `<prefix>.json`.
   - `:target_dir` — when set, the contract is also emitted there as compact
     JSON.
+  - `:floor` — pointer-target size floor applied to any input `"target_size"`
+    (`:house` for 48 px, the default, or `:wcag_22_aa` for 24 px).
 
   Returns `{:ok, contract, meta}` where `meta` carries `:prefix`,
   `:surface_count`, `:group_count`, and `:emitted` (the written filename, or
@@ -88,17 +92,24 @@ defmodule AshSurface.Projectors.ARIA do
   @impl true
   @spec project_ir(AshSurface.Projector.IR.input(), keyword()) ::
           {:ok, map(), map()} | {:error, {:not_an_ir, term()}}
-  def project_ir(ir, opts \\ []) do
+  def project_ir(ir, opts \\ [])
+
+  def project_ir(ir, opts) when is_struct(ir, IR) or is_list(ir) do
     irs = List.wrap(ir)
 
-    with nil <- Enum.find(irs, &(not is_struct(&1, IR))),
-         :ok <- validate_facts(irs) do
-      emit(irs, opts)
-    else
-      {:error, _} = error -> error
-      other -> {:error, {:not_an_ir, other}}
+    case Enum.reject(irs, &is_struct(&1, IR)) do
+      [] ->
+        case validate_facts(irs) do
+          :ok -> emit(irs, opts)
+          {:error, _} = error -> error
+        end
+
+      [bad | _] ->
+        {:error, {:not_an_ir, bad}}
     end
   end
+
+  def project_ir(other, _opts), do: {:error, {:not_an_ir, other}}
 
   defp validate_facts(irs) do
     Enum.reduce_while(irs, :ok, fn ir, :ok ->
@@ -111,7 +122,7 @@ defmodule AshSurface.Projectors.ARIA do
 
   defp emit(irs, opts) do
     prefix = validate_prefix!(Keyword.get(opts, :prefix, @default_prefix))
-    contract = contract(irs)
+    contract = contract(irs, Keyword.take(opts, [:floor]))
     filename = prefix <> ".json"
 
     emitted =
@@ -159,22 +170,42 @@ defmodule AshSurface.Projectors.ARIA do
     else
       raise ArgumentError,
             ":prefix must be a non-empty filename stem without path separators, got: " <>
-              inspect(prefix)
+              type_label(prefix)
     end
+  end
+
+  defp validate_floor!(floor) when floor in @floors, do: floor
+
+  defp validate_floor!(floor) do
+    raise ArgumentError,
+          ":floor must be one of " <> inspect(@floors) <> ", got: " <> type_label(floor)
   end
 
   @doc """
   Pure map projection of the ARIA contract: labelled groups, per-input
-  role/required/aria-describedby with sequential `tabIndex`, the surface
-  tab order, and live-region hints on OBSERVE surfaces only.
+  role/required/aria-describedby with sequential `tabIndex`, optional
+  validated `target_size`, the surface tab order, and live-region hints on
+  OBSERVE surfaces only.
+
+  Options:
+
+  - `:floor` — pointer-target size floor applied to any input `"target_size"`
+    (`:house` for 48 px, the default, or `:wcag_22_aa` for 24 px).
   """
-  @spec contract(IR.t() | [IR.t()]) :: map()
-  def contract(ir_or_irs) do
+  @spec contract(IR.t() | [IR.t()], keyword()) :: map()
+  def contract(ir_or_irs, opts \\ []) do
+    floor =
+      if Keyword.keyword?(opts) do
+        validate_floor!(Keyword.get(opts, :floor, :house))
+      else
+        raise ArgumentError, "expected keyword options, got: " <> type_label(opts)
+      end
+
     irs = List.wrap(ir_or_irs)
 
     surfaces =
       irs
-      |> Enum.map(&surface/1)
+      |> Enum.map(&surface(&1, floor))
       |> Enum.sort_by(& &1["id"])
 
     %{
@@ -190,9 +221,9 @@ defmodule AshSurface.Projectors.ARIA do
   Byte-deterministic compact JSON rendering of the contract.
   """
   @spec to_json(map()) :: String.t()
-  def to_json(contract), do: Jason.encode!(contract)
+  def to_json(contract) when is_map(contract), do: CanonicalJSON.encode(contract)
 
-  defp surface(%IR{} = ir) do
+  defp surface(%IR{} = ir, floor) do
     entry = IREntry.describe(ir)
     presentation = ir.presentation || %IR.Presentation{}
     aria = (ir.schema || %IR.Schema{}).aria
@@ -206,7 +237,7 @@ defmodule AshSurface.Projectors.ARIA do
       "role" => fact(aria, "role"),
       "inputs" =>
         aria
-        |> inputs()
+        |> inputs(floor)
         |> Enum.with_index(1)
         |> Enum.map(fn {input, tab_index} -> Map.put(input, "tabIndex", tab_index) end)
     }
@@ -239,24 +270,30 @@ defmodule AshSurface.Projectors.ARIA do
     else
       raise ArgumentError,
             "invalid delegated live politeness " <>
-              inspect(delegated) <>
+              type_label(delegated) <>
               "; " <>
               "expected one of " <> inspect(@politeness)
     end
   end
 
-  defp inputs(nil), do: []
+  defp inputs(nil, _floor), do: []
 
-  defp inputs(aria) when is_map(aria) do
-    case fact(aria, "inputs") || fields_list(aria) do
+  defp inputs(aria, floor) when is_map(aria) do
+    raw_inputs =
+      case fact(aria, "inputs") do
+        nil -> fields_list(aria)
+        other -> other
+      end
+
+    case raw_inputs do
       nil ->
-        name_keyed_inputs(aria)
+        name_keyed_inputs(aria, floor)
 
       entries when is_list(entries) ->
-        Enum.map(entries, &list_form_input/1)
+        Enum.map(entries, &list_form_input(&1, floor))
 
       entries when is_map(entries) ->
-        name_keyed_inputs(entries)
+        name_keyed_inputs(entries, floor)
     end
   end
 
@@ -270,52 +307,85 @@ defmodule AshSurface.Projectors.ARIA do
     end
   end
 
-  defp name_keyed_inputs(map) do
+  defp name_keyed_inputs(map, floor) do
     map
     |> Enum.reject(fn {key, value} ->
       metadata_key?(key) or list_form_carrier?(key, value) or not is_map(value)
     end)
-    |> Enum.map(fn {name, input_facts} -> input(to_string(name), input_facts) end)
+    |> Enum.map(fn {name, input_facts} -> input(to_string(name), input_facts, floor) end)
     |> Enum.sort_by(& &1["name"])
   end
 
-  defp list_form_input(%{} = entry) do
-    case fact(entry, "name") || fact(entry, "field") do
-      name when not (is_nil(name) or is_binary(name) or is_atom(name) or is_number(name)) ->
+  defp list_form_input(%{} = entry, floor) do
+    case first_fact(entry, "name", "field") do
+      name
+      when is_binary(name) or (is_atom(name) and not is_nil(name) and not is_boolean(name)) or
+             is_number(name) ->
+        input(to_string(name), entry, floor)
+
+      _invalid ->
         raise ArgumentError,
               "unnamed list-form aria input " <>
-                inspect(entry) <>
+                type_label(entry) <>
                 "; " <>
                 "every input carries a \"name\" (or \"field\") fact"
-
-      nil ->
-        raise ArgumentError,
-              "unnamed list-form aria input " <>
-                inspect(entry) <>
-                "; " <>
-                "every input carries a \"name\" (or \"field\") fact"
-
-      name ->
-        input(to_string(name), entry)
     end
   end
 
-  defp list_form_input(entry) do
-    raise ArgumentError, "list-form aria inputs must be maps, got " <> inspect(entry)
+  defp list_form_input(entry, _floor) do
+    raise ArgumentError, "list-form aria inputs must be maps, got " <> type_label(entry)
   end
 
-  defp input(name, input_facts) do
-    %{
+  defp input(name, input_facts, floor) do
+    base = %{
       "name" => name,
       "role" => fact(input_facts, "role"),
       "required" => fact(input_facts, "required") == true,
       "aria-describedby" => fact(input_facts, "describedby")
     }
+
+    case first_fact(input_facts, "target_size", "target-size") do
+      nil ->
+        base
+
+      target_size ->
+        case AshSurface.Compiler.Aria.validate_target_size(target_size, floor: floor) do
+          {:ok, validated} ->
+            Map.put(base, "target_size", validated)
+
+          {:error, reason} ->
+            raise ArgumentError,
+                  "invalid target_size for input " <>
+                    type_label(name) <> ": " <> target_size_error_reason(reason)
+        end
+    end
   end
+
+  defp target_size_error_reason(
+         {:target_size_below_floor, %{"floor" => floor, "required_min_px" => min_px}}
+       )
+       when is_binary(floor) and is_integer(min_px) do
+    "below #{floor} floor (required_min_px=#{min_px})"
+  end
+
+  defp target_size_error_reason({:target_size_below_floor, _detail}),
+    do: "below pointer-target floor"
+
+  defp target_size_error_reason({:invalid_target_size, _other}),
+    do: "expected map with non-negative numeric width and height"
+
+  defp target_size_error_reason({tag, _detail}) when is_atom(tag),
+    do: Atom.to_string(tag)
+
+  defp target_size_error_reason(tag) when is_atom(tag),
+    do: Atom.to_string(tag)
+
+  defp target_size_error_reason(_other),
+    do: "invalid target_size"
 
   defp groups(surfaces) do
     surfaces
-    |> Enum.filter(& &1["group"])
+    |> Enum.filter(&is_binary(&1["group"]))
     |> Enum.group_by(& &1["group"])
     |> Enum.sort_by(fn {group, _} -> group end)
     |> Enum.map(fn {group, members} ->
@@ -349,15 +419,54 @@ defmodule AshSurface.Projectors.ARIA do
 
   defp list_form_carrier?(key, value), do: to_string(key) == "fields" and is_list(value)
 
+  defp first_fact(map, primary_key, fallback_key) do
+    case fact(map, primary_key) do
+      nil -> fact(map, fallback_key)
+      value -> value
+    end
+  end
+
   defp fact(nil, _fact_name), do: nil
 
-  defp fact(%{} = map, fact_name) do
-    Enum.find_value(map, fn
-      {key, value} when is_atom(key) or is_binary(key) ->
-        if to_string(key) == fact_name, do: value
+  defp fact(%{} = map, fact_name) when is_binary(fact_name) do
+    case Map.fetch(map, fact_name) do
+      {:ok, value} ->
+        value
 
-      _ ->
-        nil
-    end)
+      :error ->
+        case existing_atom(fact_name) do
+          {:ok, atom_key} ->
+            case Map.fetch(map, atom_key) do
+              {:ok, value} -> value
+              :error -> nil
+            end
+
+          :error ->
+            nil
+        end
+    end
   end
+
+  defp existing_atom(key) do
+    {:ok, String.to_existing_atom(key)}
+  rescue
+    ArgumentError -> :error
+  end
+
+  defp type_label(v) when is_nil(v), do: "nil"
+  defp type_label(v) when is_boolean(v), do: "boolean"
+  defp type_label(v) when is_atom(v), do: "atom"
+  defp type_label(v) when is_integer(v), do: "integer"
+  defp type_label(v) when is_float(v), do: "float"
+  defp type_label(v) when is_binary(v), do: "binary"
+  defp type_label(v) when is_bitstring(v), do: "bitstring"
+  defp type_label(v) when is_list(v), do: "list"
+  defp type_label(v) when is_tuple(v), do: "tuple"
+  defp type_label(v) when is_struct(v), do: "struct"
+  defp type_label(v) when is_map(v), do: "map"
+  defp type_label(v) when is_function(v), do: "function"
+  defp type_label(v) when is_pid(v), do: "pid"
+  defp type_label(v) when is_port(v), do: "port"
+  defp type_label(v) when is_reference(v), do: "reference"
+  defp type_label(_other), do: "term"
 end

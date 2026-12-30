@@ -6,12 +6,18 @@ defmodule SparkDeadSurfaceCourt do
   packs/ash-extension-pack/ontology.ttl. Refuses (raises) instead of guessing.
   """
   def pack_root! do
-    with env when is_binary(env) <- System.get_env("AEX_PACK_ROOT"),
-         root = Path.expand(env),
-         true <- File.exists?(Path.join(root, "ontology.ttl")) do
-      Path.expand(env)
-    else
-      _ -> find_root!(File.cwd!())
+    case System.get_env("AEX_PACK_ROOT") do
+      env when is_binary(env) ->
+        root = Path.expand(env)
+
+        if File.exists?(Path.join(root, "ontology.ttl")) do
+          root
+        else
+          find_root!(File.cwd!())
+        end
+
+      nil ->
+        find_root!(File.cwd!())
     end
   end
 

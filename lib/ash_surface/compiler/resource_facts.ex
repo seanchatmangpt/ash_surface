@@ -82,6 +82,10 @@ defmodule AshSurface.Compiler.ResourceFacts do
     enable_sort? = projection_option(projection, :enable_sort?)
     pagination = Map.get(action, :pagination) || (raw && Map.get(raw, :pagination))
 
+    {get_by_keys, reasons} = key_facts(resource, get_by, reasons)
+
+    {identities, reasons} = identities(resource, projection, reasons)
+
     {sortable, reasons} =
       sortable_fields(resource, read?, get?, enable_sort?, pagination, reasons)
 
@@ -93,13 +97,13 @@ defmodule AshSurface.Compiler.ResourceFacts do
       get?: get?,
       read_action: projection && projection.read_action && to_string(projection.read_action),
       get_by: get_by,
-      get_by_keys: Enum.map(get_by, &key_fact(resource, &1)),
+      get_by_keys: get_by_keys,
       not_found_error?: if(get?, do: projection_option(projection, :not_found_error?)),
       enable_sort?: enable_sort?,
       enable_filter?: projection_option(projection, :enable_filter?),
       allowed_loads: loads(resource, projection && projection.allowed_loads),
       denied_loads: loads(resource, projection && projection.denied_loads),
-      identities: identities(resource, projection),
+      identities: identities,
       primary_key: Enum.map(Ash.Resource.Info.primary_key(resource), &wire_name(resource, &1)),
       multitenancy: multitenancy(resource),
       sortable_fields: sortable,
@@ -120,9 +124,9 @@ defmodule AshSurface.Compiler.ResourceFacts do
   ## Projection options (AshSurface.Dsl.Projection entity of the action)
 
   defp projection(resource, action_name) do
-    Projections.for_action(resource, action_name)
-  rescue
-    _ -> nil
+    if AshSurface.Resource in Spark.extensions(resource) do
+      Projections.for_action(resource, action_name)
+    end
   end
 
   # No projection declared: `not_found_error?` falls back to the global
@@ -170,9 +174,10 @@ defmodule AshSurface.Compiler.ResourceFacts do
   end
 
   defp relationship_named(owner, segment) do
-    Ash.Resource.Info.public_relationships(owner) |> Enum.find(&(to_string(&1.name) == segment))
-  rescue
-    _ -> nil
+    if introspectable?(owner) do
+      Ash.Resource.Info.public_relationships(owner)
+      |> Enum.find(&(to_string(&1.name) == segment))
+    end
   end
 
   defp flatten_loads(items, prefix) when is_list(items),
@@ -190,54 +195,68 @@ defmodule AshSurface.Compiler.ResourceFacts do
 
   ## Identities
 
-  defp identities(resource, projection) do
+  defp identities(resource, projection, reasons) do
     declared = projection && projection.identities
     names = if is_list(declared) and declared != [], do: Enum.map(declared, &to_string/1)
 
-    resource
-    |> Ash.Resource.Info.identities()
-    |> Enum.filter(&(is_nil(names) or to_string(&1.name) in names))
-    |> Enum.map(fn identity ->
-      %{
-        "name" => to_string(identity.name),
-        "keys" => Enum.map(identity.keys, &key_fact(resource, &1))
-      }
-    end)
-    |> Enum.concat(primary_key_identity(resource, declared))
-    |> Enum.sort_by(& &1["name"])
+    {mapped, reasons} =
+      resource
+      |> Ash.Resource.Info.identities()
+      |> Enum.filter(&(is_nil(names) or to_string(&1.name) in names))
+      |> Enum.map_reduce(reasons, fn identity, acc ->
+        {keys, acc} = key_facts(resource, identity.keys, acc)
+        {%{"name" => to_string(identity.name), "keys" => keys}, acc}
+      end)
+
+    {pk_identities, reasons} = primary_key_identity(resource, declared, reasons)
+
+    {mapped |> Enum.concat(pk_identities) |> Enum.sort_by(& &1["name"]), reasons}
   end
 
   # `identities: [:_primary_key]` (the reference's implicit identity) names the primary key, which
   # Ash does not list among `identities`; render it as an identity over exactly the key parts so
   # composite keys admit as one all-parts-required lookup (`IdentitySchema` names it
   # `"primary_key"`).
-  defp primary_key_identity(resource, declared) when is_list(declared) do
+  defp primary_key_identity(resource, declared, reasons) when is_list(declared) do
     if :_primary_key in declared do
-      [
-        %{
-          "name" => "_primary_key",
-          "keys" =>
-            resource |> Ash.Resource.Info.primary_key() |> Enum.map(&key_fact(resource, &1))
-        }
-      ]
+      {keys, reasons} = key_facts(resource, Ash.Resource.Info.primary_key(resource), reasons)
+      {[%{"name" => "_primary_key", "keys" => keys}], reasons}
     else
-      []
+      {[], reasons}
     end
   end
 
-  defp primary_key_identity(_resource, _declared), do: []
+  defp primary_key_identity(_resource, _declared, reasons), do: {[], reasons}
 
-  defp key_fact(resource, key) do
-    kind =
-      case Ash.Resource.Info.attribute(resource, key) do
-        nil -> nil
-        attr -> TypeFacts.kind(attr.type, attr.constraints)
+  defp key_facts(resource, keys, reasons),
+    do: Enum.map_reduce(keys, reasons, &key_fact(resource, &1, &2))
+
+  defp key_fact(resource, key, reasons) do
+    name = wire_name(resource, key)
+
+    {kind, reasons} =
+      case lookup_attribute(resource, key) do
+        {:ok, attr} ->
+          case TypeFacts.kind(attr.type, attr.constraints) do
+            nil -> {nil, Map.put(reasons, "attribute:#{name}", "unknown_attribute_type")}
+            kind -> {kind, reasons}
+          end
+
+        {:error, reason} ->
+          {nil, Map.put(reasons, "attribute:#{name}", reason)}
       end
 
-    %{"name" => wire_name(resource, key), "type" => %{"kind" => kind || "unknown"}}
+    {%{"name" => name, "type" => %{"kind" => kind || "unknown"}}, reasons}
+  end
+
+  defp lookup_attribute(resource, key) do
+    case Ash.Resource.Info.attribute(resource, key) do
+      nil -> {:error, "attribute_not_found"}
+      attr -> {:ok, attr}
+    end
   rescue
     # A string key naming no attribute (Ash.Resource.Info.attribute/2 accepts names).
-    _ -> %{"name" => wire_name(resource, key), "type" => %{"kind" => "unknown"}}
+    _e in [ArgumentError, FunctionClauseError] -> {:error, "attribute_lookup_failed"}
   end
 
   ## Multitenancy
@@ -412,7 +431,7 @@ defmodule AshSurface.Compiler.ResourceFacts do
   defp entry(name, allow_nil?, analysis, typed? \\ false) do
     base = %{
       "name" => to_string(name),
-      "allow_nil?" => allow_nil? == true,
+      "allow_nil?" => allow_nil? != false,
       "type" => %{"kind" => analysis.kind || "unknown"}
     }
 
@@ -478,15 +497,20 @@ defmodule AshSurface.Compiler.ResourceFacts do
   # contract): a function never becomes an operator. Names an operator key
   # claims (`FilterSchema.operator_key/1`) are operators, not functions.
   defp functions(resource) do
-    resource
-    |> Ash.DataLayer.functions()
-    |> Enum.map(&function_name/1)
-    |> Enum.reject(&is_nil/1)
-    |> Enum.reject(&match?({:ok, _}, FilterSchema.operator_key(&1)))
-    |> Enum.uniq()
-    |> Enum.sort()
-  rescue
-    _ -> []
+    data_layer = if introspectable?(resource), do: Ash.DataLayer.data_layer(resource)
+
+    if is_atom(data_layer) and data_layer not in [nil, false] and
+         Code.ensure_loaded?(data_layer) and function_exported?(data_layer, :functions, 1) do
+      resource
+      |> Ash.DataLayer.functions()
+      |> Enum.map(&function_name/1)
+      |> Enum.reject(&is_nil/1)
+      |> Enum.reject(&match?({:ok, _}, FilterSchema.operator_key(&1)))
+      |> Enum.uniq()
+      |> Enum.sort()
+    else
+      []
+    end
   end
 
   defp function_name(module) when is_atom(module) do
@@ -564,16 +588,26 @@ defmodule AshSurface.Compiler.ResourceFacts do
   """
   @spec relationship_pagination(struct()) :: String.t()
   def relationship_pagination(rel) do
-    with name when not is_nil(name) <- relationship_read_action(rel),
-         %{pagination: %{} = p} <- Ash.Resource.Info.action(rel.destination, name, :read) do
-      case {Map.get(p, :offset?) == true, Map.get(p, :keyset?) == true} do
-        {true, true} -> "mixed"
-        {true, false} -> "offset"
-        {false, true} -> "keyset"
-        _ -> "none"
-      end
-    else
-      _ -> "none"
+    case relationship_read_action(rel) do
+      nil ->
+        "none"
+
+      name ->
+        case Ash.Resource.Info.action(rel.destination, name, :read) do
+          %{pagination: %{} = p} ->
+            case {Map.get(p, :offset?) == true, Map.get(p, :keyset?) == true} do
+              {true, true} -> "mixed"
+              {true, false} -> "offset"
+              {false, true} -> "keyset"
+              {false, false} -> "none"
+            end
+
+          %{} ->
+            "none"
+
+          nil ->
+            "none"
+        end
     end
   end
 
@@ -593,7 +627,7 @@ defmodule AshSurface.Compiler.ResourceFacts do
       name: wire_name(resource, calc.name),
       return_kind: ret.kind || "unknown",
       return_ref: return_ref(ret),
-      allow_nil?: calc.allow_nil? == true,
+      allow_nil?: calc.allow_nil? != false,
       arguments: Enum.map(calc.arguments, &calculation_argument/1)
     }
   end
@@ -605,7 +639,7 @@ defmodule AshSurface.Compiler.ResourceFacts do
       name: AshSurface.FieldName.emitted(arg.name),
       kind: analysis.kind || "unknown",
       constraints: analysis.declared_constraints,
-      allow_nil?: arg.allow_nil? == true,
+      allow_nil?: arg.allow_nil? != false,
       has_default?: not is_nil(arg.default)
     }
   end

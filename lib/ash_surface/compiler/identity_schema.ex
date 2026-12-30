@@ -181,20 +181,26 @@ defmodule AshSurface.Compiler.IdentitySchema do
   defp to_string_or_nil(nil), do: nil
   defp to_string_or_nil(v), do: to_string(v)
 
-  defp admitted_identity(identity, primary_key, opts) do
-    with %{"name" => name} when is_binary(name) <- identity,
-         %{"keys" => keys} when is_list(keys) <- identity,
-         true <- keys != [],
-         key_names = Enum.map(keys, & &1["name"]),
-         true <- Enum.all?(key_names, &is_binary/1),
-         true <- Enum.all?(keys, &typed_key?/1),
-         true <- Enum.all?(keys, &scalar_key?/1),
-         rendered when is_binary(rendered) <- render_identity_object(keys, opts) do
-      {:ok, identity_name(name, key_names, primary_key), name, rendered}
+  defp admitted_identity(%{"name" => name, "keys" => keys}, primary_key, opts)
+       when is_binary(name) and is_list(keys) and keys != [] do
+    key_names = Enum.map(keys, & &1["name"])
+
+    if Enum.all?(key_names, &is_binary/1) and
+         Enum.all?(keys, &typed_key?/1) and
+         Enum.all?(keys, &scalar_key?/1) do
+      case render_identity_object(keys, opts) do
+        rendered when is_binary(rendered) ->
+          {:ok, identity_name(name, key_names, primary_key), name, rendered}
+
+        nil ->
+          :skip
+      end
     else
-      _ -> :skip
+      :skip
     end
   end
+
+  defp admitted_identity(_identity, _primary_key, _opts), do: :skip
 
   defp with_mode(zod, opts) do
     case Keyword.fetch(opts, :object_mode) do
@@ -224,7 +230,7 @@ defmodule AshSurface.Compiler.IdentitySchema do
   defp render_identity_object(keys, opts) do
     pairs = Enum.map(keys, &{&1["name"], key_fragment(&1)})
 
-    if Enum.all?(pairs, fn {n, _} -> Regex.match?(~r/^[A-Za-z_$][A-Za-z0-9_$]*$/, n) end) do
+    if Enum.all?(pairs, fn {n, _} -> Regex.match?(~r/\A[A-Za-z_$][A-Za-z0-9_$]*\z/, n) end) do
       case QuerySchema.render_get_input_schema(pairs) do
         {:ok, zod} -> with_mode(zod, opts)
         {:error, _} -> nil

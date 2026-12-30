@@ -51,7 +51,7 @@ defmodule AshSurface.MXEpisodeComposeStateTest do
   @head "00f14b1b966900aa129f16a2e51727ef697823ec"
   @consequence_id "cns_mx_state_0001"
   @episode_id "MXEpisode/2026-09-17/000031"
-  @uppercase_hex_digest String.upcase(String.duplicate("ab", 32))
+  @uppercase_hex_digest "sha512:" <> String.upcase(String.duplicate("ab", 64))
   @tmp_dir AshSurface.TestTmp.scoped(
              Path.expand("../../_build/test/mx_episode_compose_state", __DIR__)
            )
@@ -274,7 +274,7 @@ defmodule AshSurface.MXEpisodeComposeStateTest do
              )
 
     assert {:ok, surface} = AshSurface.from_manifest(manifest, profile: %{})
-    assert surface.digest =~ ~r/^[0-9a-f]{64}$/
+    assert surface.digest =~ ~r/^sha512:[0-9a-f]{128}$/
 
     event =
       Event.create(observation.exact_subject, 1, "state_transition",
@@ -291,6 +291,8 @@ defmodule AshSurface.MXEpisodeComposeStateTest do
       subject_repo: @repo,
       subject_head: @head,
       consequence_id: @consequence_id,
+      resulting_standing: "ALIVE",
+      cost_score: 1.0,
       episode_id: @episode_id
     }
   end
@@ -357,7 +359,7 @@ defmodule AshSurface.MXEpisodeComposeStateTest do
       "consequence" => %{"id" => @consequence_id, "status" => "completed"}
     }
 
-    :crypto.hash(:sha256, canonical_json(payload)) |> Base.encode16(case: :lower)
+    "sha512:" <> (:crypto.hash(:sha512, canonical_json(payload)) |> Base.encode16(case: :lower))
   end
 
   defp canonical_json(val) when is_map(val) do

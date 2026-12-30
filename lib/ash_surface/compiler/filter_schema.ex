@@ -347,12 +347,27 @@ defmodule AshSurface.Compiler.FilterSchema do
   defp normalize_entry(:none), do: {:error, :no_filterable_fields}
 
   defp normalize_entry(entry) when is_map(entry) do
-    with name when is_binary(name) <-
-           field(entry, "name") || {:error, {:filter_input_missing_name, entry}},
-         type when is_map(type) <-
-           field(entry, "type") || {:error, {:filter_input_missing_type, entry}},
-         kind when is_binary(kind) <-
-           kind_name(field(type, "kind")) || {:error, {:filter_input_missing_kind, name}},
+    with {:ok, name} <-
+           validate_entry_field(
+             field(entry, "name"),
+             &is_binary/1,
+             {:filter_input_missing_name, entry},
+             entry
+           ),
+         {:ok, type} <-
+           validate_entry_field(
+             field(entry, "type"),
+             &is_map/1,
+             {:filter_input_missing_type, entry},
+             entry
+           ),
+         {:ok, kind} <-
+           validate_entry_field(
+             kind_name(field(type, "kind")),
+             &is_binary/1,
+             {:filter_input_missing_kind, name},
+             entry
+           ),
          {:ok, operators} <- checked_operators(name, entry),
          {:ok, related} <- normalize_related(field(entry, "relationship")) do
       {:ok,
@@ -367,13 +382,17 @@ defmodule AshSurface.Compiler.FilterSchema do
          nullable: field(entry, "allow_nil?") == true,
          related: related
        }}
-    else
-      {:error, _} = error -> error
-      _ -> {:error, {:filter_input_malformed, entry}}
     end
   end
 
   defp normalize_entry(entry), do: {:error, {:filter_input_malformed, entry}}
+
+  defp validate_entry_field(value, valid?, missing_error, entry) do
+    case value do
+      nil -> {:error, missing_error}
+      v -> if valid?.(v), do: {:ok, v}, else: {:error, {:filter_input_malformed, entry}}
+    end
+  end
 
   # A constrained atom (kind `enum`, `one_of`) carries its allowed values; eq/neq/in narrow to them.
   defp enum_values(kind, entry) when kind in ["atom", "enum"] do
@@ -385,7 +404,8 @@ defmodule AshSurface.Compiler.FilterSchema do
 
   defp enum_values(_kind, _entry), do: nil
 
-  defp kind_name(kind) when is_atom(kind) and not is_nil(kind), do: Atom.to_string(kind)
+  defp kind_name(kind) when is_atom(kind) and not is_nil(kind) and not is_boolean(kind),
+    do: Atom.to_string(kind)
   defp kind_name(kind), do: kind
 
   # Unmapped operator names and caller-injected "related" are typed refusals.
@@ -515,7 +535,7 @@ defmodule AshSurface.Compiler.FilterSchema do
     |> Enum.flat_map(fn e -> Enum.map(operators_for(e), &{{e.kind, &1, element_for(e)}, e}) end)
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
     |> Enum.sort_by(fn {{kind, op, element}, _} ->
-      {kind, op_rank(kind, op), op, inspect(element)}
+      {kind, op_rank(kind, op), op, element}
     end)
   end
 

@@ -67,11 +67,15 @@ defmodule AshSurface.FieldName do
 
     Enum.find_value(chain, fn
       pid when is_pid(pid) and node(pid) == node() ->
-        with {:dictionary, dict} <- Process.info(pid, :dictionary),
-             {_, formatter} <- List.keyfind(dict, @scope_key, 0) do
-          formatter
-        else
-          _ -> nil
+        case Process.info(pid, :dictionary) do
+          {:dictionary, dict} ->
+            case List.keyfind(dict, @scope_key, 0) do
+              {_, formatter} -> formatter
+              nil -> nil
+            end
+
+          nil ->
+            nil
         end
 
       _ ->
@@ -351,17 +355,36 @@ defmodule AshSurface.FieldName do
   def wire_argument(resource, action, name, opts \\ []) do
     key = to_key(name)
 
-    with true <- surface?(resource),
-         args when is_list(args) or is_map(args) <-
-           AshSurface.Resource.Info.argument_names(resource),
-         per_action when is_list(per_action) or is_map(per_action) <-
-           args |> Map.new() |> Map.get(action),
-         {:ok, wire} <- Map.new(per_action) |> Map.fetch(key) do
-      to_string(wire)
-    else
-      _ -> wire(resource, name, opts)
+    case lookup_argument_wire(resource, action, key) do
+      {:ok, wire} -> wire
+      :error -> wire(resource, name, opts)
     end
   end
+
+  defp lookup_argument_wire(resource, action, key) do
+    if surface?(resource) do
+      resource
+      |> AshSurface.Resource.Info.argument_names()
+      |> fetch_action_argument(action, key)
+    else
+      :error
+    end
+  end
+
+  defp fetch_action_argument(args, action, key) when is_list(args) or is_map(args) do
+    case args |> Map.new() |> Map.get(action) do
+      per_action when is_list(per_action) or is_map(per_action) ->
+        case per_action |> Map.new() |> Map.fetch(key) do
+          {:ok, wire} -> {:ok, to_string(wire)}
+          :error -> :error
+        end
+
+      _other ->
+        :error
+    end
+  end
+
+  defp fetch_action_argument(_other, _action, _key), do: :error
 
   @doc """
   Wire-name table for `fields` of `resource`: `{:ok, %{wire => internal_atom}}` (the inverse
@@ -443,12 +466,15 @@ defmodule AshSurface.FieldName do
         callback_override(resource, key)
 
       surface?(resource) ->
-        with names when is_list(names) or is_map(names) <-
-               AshSurface.Resource.Info.field_names(resource),
-             {:ok, wire} <- names |> Map.new() |> Map.fetch(key) do
-          {:ok, to_string(wire)}
-        else
-          _ -> :error
+        case AshSurface.Resource.Info.field_names(resource) do
+          names when is_list(names) or is_map(names) ->
+            case names |> Map.new() |> Map.fetch(key) do
+              {:ok, wire} -> {:ok, to_string(wire)}
+              :error -> :error
+            end
+
+          _other ->
+            :error
         end
 
       true ->

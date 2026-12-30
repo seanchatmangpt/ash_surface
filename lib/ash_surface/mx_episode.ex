@@ -41,10 +41,12 @@ defmodule AshSurface.MXEpisode do
   @calver_fields ~w(pattern_version domain_version hddl_version fond_version
     verifier_version)a
 
-  @standings ~w(ALIVE PARTIAL_ALIVE BLOCKED BUILD_BROKEN UNSUPPORTED)
+  @resulting_standings ~w(ALIVE PARTIAL_ALIVE BLOCKED BUILD_BROKEN UNSUPPORTED)
 
   @selected_decomposition ~w(observe_state project_candidates authorize_candidate
     actuate_brce emit_event)
+
+  @non_empty_binary_fields ~w(episode_id subject_repo subject_head)
 
   @typedoc "A composed mx-episode-schema record: a JSON-ready string-keyed map."
   @type episode :: %{optional(String.t()) => term()}
@@ -81,16 +83,16 @@ defmodule AshSurface.MXEpisode do
   `:planning_episode` (%AshSurface.PlanningEpisode{}), `:event`
   (%AshSurface.Event{}), `:surface` (%AshSurface.Surface{}), `:receipt_hash`
   (the MX dispatch receipt's content-addressed hash), `:subject_repo`,
-  `:subject_head`, and `:consequence_id` (the Ash record id the actuate step
-  produced). Optional: `:episode_id`, or `:date` + `:sequence` to compose the
-  default `MXEpisode/<UTC-date>/<zero-padded sequence>` identity;
-  `:resulting_standing` (default `"ALIVE"`); `:cost_score` (default `1.0`).
+  `:subject_head`, `:consequence_id` (the Ash record id the actuate step
+  produced), `:resulting_standing`, and `:cost_score`. Optional:
+  `:episode_id`, or `:date` + `:sequence` to compose the default
+  `MXEpisode/<UTC-date>/<zero-padded sequence>` identity.
   Atom or string keys are both accepted.
 
   The composed episode must satisfy the loop's binding law: the emitted event's
   `subject_ref` equals the observation's `exact_subject`, and the surface
-  digest is the 64-hex content address. Anything else is refused — never
-  silently composed.
+  digest is the 128-hex lowercase `sha512:` content address. Anything else is
+  refused — never silently composed.
 
   ## Examples
 
@@ -104,10 +106,12 @@ defmodule AshSurface.MXEpisode do
       ...> planning_episode: planning,
       ...> event: event,
       ...> surface: surface,
-      ...> receipt_hash: String.duplicate("7", 64),
+      ...> receipt_hash: "sha512:" <> String.duplicate("7", 128),
       ...> subject_repo: "zoela_phx",
       ...> subject_head: "9a1b2c",
       ...> consequence_id: "t1",
+      ...> resulting_standing: "ALIVE",
+      ...> cost_score: 1.0,
       ...> episode_id: "MXEpisode/2026-09-17/000042"})
       iex> {episode["episode_id"], episode["resulting_standing"], episode["cost_score"]}
       {"MXEpisode/2026-09-17/000042", "ALIVE", 1.0}
@@ -129,7 +133,7 @@ defmodule AshSurface.MXEpisode do
       iex> unbound = AshSurface.Event.create("sp:other", 1, "state.changed")
       iex> surface = %AshSurface.Surface{manifest: %{}, contract: %{}, action_ids: [], digest: AshSurface.contract_digest(%{})}
       iex> planning = AshSurface.PlanningEpisode.create("ws:42", planner_identity: "ash_pplan", policy_identity: "pol:1")
-      iex> AshSurface.MXEpisode.compose(%{observation: observation, planning_episode: planning, event: unbound, surface: surface, receipt_hash: "r", subject_repo: "r", subject_head: "h", consequence_id: "c"})
+      iex> AshSurface.MXEpisode.compose(%{observation: observation, planning_episode: planning, event: unbound, surface: surface, receipt_hash: "sha512:" <> String.duplicate("7", 128), subject_repo: "r", subject_head: "h", consequence_id: "c"})
       {:error, {:subject_binding_violation, "sp:other"}}
   """
   @spec compose(term()) :: {:ok, episode()} | {:error, term()}
@@ -142,6 +146,7 @@ defmodule AshSurface.MXEpisode do
          {:ok, event} <- fetch_struct(input, :event, Event),
          {:ok, surface} <- fetch_struct(input, :surface, Surface),
          {:ok, receipt_hash} <- fetch_binary(input, :receipt_hash),
+         :ok <- verify_receipt_hash(receipt_hash),
          {:ok, subject_repo} <- fetch_binary(input, :subject_repo),
          {:ok, subject_head} <- fetch_binary(input, :subject_head),
          {:ok, consequence_id} <- fetch_binary(input, :consequence_id),
@@ -173,7 +178,11 @@ defmodule AshSurface.MXEpisode do
              "surface_digest" => surface.digest,
              "marketplace_identity" => surface.contract["marketplaceIdentity"]
            },
-           %{"step" => "actuate", "outcome" => "pass", "consequence_id" => consequence_id},
+           %{
+             "step" => "actuate",
+             "outcome" => actuate_outcome(standing),
+             "consequence_id" => consequence_id
+           },
            %{
              "step" => "emit_event",
              "event_id" => event.event_id,
@@ -192,20 +201,23 @@ defmodule AshSurface.MXEpisode do
 
   @doc """
   Pure-Elixir mirror of the vendored mx-episode-schema law: required fields,
-  CalVer bindings, and the standing vocabulary. Takes the JSON-shaped
-  (string-keyed) episode.
+  CalVer bindings, standing vocabulary, non-empty identities, canonical
+  `sha512:` receipt hash, numeric cost, decomposition match, and non-empty
+  transitions. Takes the JSON-shaped (string-keyed) episode.
   """
   @spec validate(term()) :: :ok | {:error, term()}
   def validate(episode) when is_map(episode) do
     present = Map.keys(episode) |> Enum.map(&key_string/1)
     missing = Enum.sort(required_fields() -- present)
 
-    cond do
-      missing != [] ->
-        {:error, {:missing_fields, missing}}
-
-      true ->
-        calver_drift(episode) || standing_check(episode)
+    with :ok <- check_missing_fields(missing),
+         :ok <- calver_drift(episode),
+         :ok <- standing_check(episode),
+         :ok <- non_empty_binary_fields_check(episode),
+         :ok <- receipt_hash_check(episode),
+         :ok <- cost_score_check(episode),
+         :ok <- selected_decomposition_check(episode) do
+      observed_transitions_check(episode)
     end
   end
 
@@ -316,20 +328,35 @@ defmodule AshSurface.MXEpisode do
 
   defp fetch_binary(input, key) do
     case fetch(input, key) do
-      {:ok, value} when is_binary(value) -> {:ok, value}
+      {:ok, value} when is_binary(value) and value != "" -> {:ok, value}
+      {:ok, ""} -> {:error, {:invalid_compose_input, key, {:expected_non_empty_binary, ""}}}
       {:ok, value} -> {:error, {:invalid_compose_input, key, {:expected_binary, value}}}
       :error -> {:error, {:missing_compose_fields, [key]}}
     end
   end
 
-  # The loop's subject-binding law (deep-test precedent): every emitted event
-  # binds back to the observation's exact subject.
-  defp verify_subject_binding(%Observation{} = observation, %Event{} = event) do
-    if event.subject_ref == observation.exact_subject do
+  defp verify_receipt_hash(receipt_hash) do
+    if AshSurface.Vocabulary.sha512_digest?(receipt_hash) do
       :ok
     else
-      {:error, {:subject_binding_violation, event.subject_ref}}
+      {:error, {:invalid_receipt_hash, receipt_hash}}
     end
+  end
+
+  # The loop's subject-binding law (deep-test precedent): every emitted event
+  # binds back to the observation's exact subject. Empty or nil refs cannot
+  # satisfy equality.
+  defp verify_subject_binding(
+         %Observation{exact_subject: subject},
+         %Event{subject_ref: ref}
+       )
+       when is_binary(subject) and subject != "" and is_binary(ref) and ref != "" and
+              ref == subject do
+    :ok
+  end
+
+  defp verify_subject_binding(%Observation{}, %Event{subject_ref: ref}) do
+    {:error, {:subject_binding_violation, ref}}
   end
 
   # The surface digest is a content address; an episode must never bind a
@@ -340,7 +367,7 @@ defmodule AshSurface.MXEpisode do
   # contract (`:surface_digest_mismatch`) — a well-formed but forged digest
   # is never bound into an episode.
   defp verify_surface_digest(%Surface{digest: digest} = surface) do
-    if AshSurface.Vocabulary.digest?(digest) do
+    if AshSurface.Vocabulary.sha512_digest?(digest) do
       AshSurface.verify_surface_digest(surface)
     else
       {:error, {:invalid_surface_digest, digest}}
@@ -348,14 +375,20 @@ defmodule AshSurface.MXEpisode do
   end
 
   defp fetch_standing(input) do
-    value =
-      case fetch(input, :resulting_standing) do
-        {:ok, atom} when is_atom(atom) -> Atom.to_string(atom)
-        {:ok, other} -> other
-        :error -> "ALIVE"
-      end
+    case fetch(input, :resulting_standing) do
+      {:ok, atom} when is_atom(atom) ->
+        validate_standing(Atom.to_string(atom))
 
-    if value in @standings do
+      {:ok, other} ->
+        validate_standing(other)
+
+      :error ->
+        {:error, {:missing_compose_fields, [:resulting_standing]}}
+    end
+  end
+
+  defp validate_standing(value) do
+    if value in @resulting_standings do
       {:ok, value}
     else
       {:error, {:invalid_standing, value}}
@@ -366,17 +399,31 @@ defmodule AshSurface.MXEpisode do
     case fetch(input, :cost_score) do
       {:ok, score} when is_number(score) -> {:ok, score}
       {:ok, other} -> {:error, {:invalid_compose_input, :cost_score, {:expected_number, other}}}
-      :error -> {:ok, 1.0}
+      :error -> {:error, {:missing_compose_fields, [:cost_score]}}
     end
   end
 
   defp fetch_episode_id(input) do
     case fetch(input, :episode_id) do
-      {:ok, id} when is_binary(id) -> {:ok, id}
-      {:ok, other} -> {:error, {:invalid_compose_input, :episode_id, {:expected_binary, other}}}
-      :error -> {:ok, default_episode_id(input)}
+      {:ok, id} when is_binary(id) and id != "" ->
+        {:ok, id}
+
+      {:ok, ""} ->
+        {:error, {:invalid_compose_input, :episode_id, {:expected_non_empty_binary, ""}}}
+
+      {:ok, other} ->
+        {:error, {:invalid_compose_input, :episode_id, {:expected_binary, other}}}
+
+      :error ->
+        {:ok, default_episode_id(input)}
     end
   end
+
+  defp actuate_outcome("ALIVE"), do: "pass"
+  defp actuate_outcome("PARTIAL_ALIVE"), do: "pass"
+  defp actuate_outcome("BLOCKED"), do: "blocked"
+  defp actuate_outcome("BUILD_BROKEN"), do: "blocked"
+  defp actuate_outcome("UNSUPPORTED"), do: "refused"
 
   defp default_episode_id(input) do
     date =
@@ -410,8 +457,11 @@ defmodule AshSurface.MXEpisode do
   # validate internals (pure-Elixir mx-episode-schema mirror)
   # ---------------------------------------------------------------------------
 
+  defp check_missing_fields([]), do: :ok
+  defp check_missing_fields(missing), do: {:error, {:missing_fields, missing}}
+
   defp calver_drift(episode) do
-    Enum.find_value(@calver_fields, fn field ->
+    Enum.find_value(@calver_fields, :ok, fn field ->
       name = Atom.to_string(field)
       value = Map.get(episode, name)
 
@@ -422,8 +472,52 @@ defmodule AshSurface.MXEpisode do
   defp standing_check(episode) do
     standing = Map.get(episode, "resulting_standing")
 
-    if standing in @standings, do: :ok, else: {:error, {:invalid_standing, standing}}
+    if standing in @resulting_standings, do: :ok, else: {:error, {:invalid_standing, standing}}
   end
+
+  defp non_empty_binary_fields_check(episode) do
+    Enum.find_value(@non_empty_binary_fields, :ok, fn field ->
+      value = Map.get(episode, field)
+
+      if is_binary(value) and value != "" do
+        nil
+      else
+        {:error, {:invalid_field, field, value}}
+      end
+    end)
+  end
+
+  defp receipt_hash_check(episode) do
+    verify_receipt_hash(Map.get(episode, "receipt_hash"))
+  end
+
+  defp cost_score_check(episode) do
+    value = Map.get(episode, "cost_score")
+    if is_number(value), do: :ok, else: {:error, {:invalid_cost_score, value}}
+  end
+
+  defp selected_decomposition_check(episode) do
+    value = Map.get(episode, "selected_decomposition")
+
+    if value == @selected_decomposition do
+      :ok
+    else
+      {:error, {:selected_decomposition_mismatch, value}}
+    end
+  end
+
+  defp observed_transitions_check(episode) do
+    value = Map.get(episode, "observed_transitions")
+
+    if is_list(value) and value != [] and Enum.all?(value, &valid_observed_transition?/1) do
+      :ok
+    else
+      {:error, {:invalid_observed_transitions, value}}
+    end
+  end
+
+  defp valid_observed_transition?(%{"step" => step}) when is_binary(step), do: true
+  defp valid_observed_transition?(_), do: false
 
   defp key_string(key) when is_binary(key), do: key
   defp key_string(key) when is_atom(key), do: Atom.to_string(key)

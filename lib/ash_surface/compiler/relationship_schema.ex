@@ -295,8 +295,17 @@ defmodule AshSurface.Compiler.RelationshipSchema do
         not is_map(rel) or not is_binary(rel["name"]) or rel["name"] == "" ->
           {:halt, {:error, {:relationship_without_name, rel}}}
 
+        rel["name"] == "__proto__" ->
+          {:halt, {:error, {:denied_field_name, "__proto__"}}}
+
         MapSet.member?(seen, rel["name"]) ->
           {:halt, {:error, {:duplicate_relationship, rel["name"]}}}
+
+        rel["cardinality"] not in [nil, "one", "many"] ->
+          {:halt, {:error, {:invalid_cardinality, rel["name"]}}}
+
+        not (is_nil(rel["destination"]) or is_binary(rel["destination"])) ->
+          {:halt, {:error, {:invalid_destination, rel["name"]}}}
 
         not valid_primitive_fields?(rel["primitive_fields"]) ->
           {:halt, {:error, {:invalid_primitive_fields, rel["name"]}}}
@@ -307,11 +316,11 @@ defmodule AshSurface.Compiler.RelationshipSchema do
         Enum.any?(~w(filterable sortable exposed), &(Map.get(rel, &1) not in [nil, true, false])) ->
           {:halt, {:error, {:invalid_flag, rel["name"]}}}
 
-        not valid_nested?(rel["relationships"]) ->
-          {:halt, {:error, {:invalid_nested_relationships, rel["name"]}}}
-
         true ->
-          {:cont, {:ok, MapSet.put(seen, rel["name"])}}
+          case validate_nested(rel["relationships"], rel["name"]) do
+            :ok -> {:cont, {:ok, MapSet.put(seen, rel["name"])}}
+            {:error, _} = err -> {:halt, err}
+          end
       end
     end)
     |> case do
@@ -327,10 +336,18 @@ defmodule AshSurface.Compiler.RelationshipSchema do
 
   defp valid_primitive_fields?(_), do: false
 
-  defp valid_nested?(nil), do: true
-  defp valid_nested?([]), do: true
-  defp valid_nested?(list) when is_list(list), do: validate(list) == :ok
-  defp valid_nested?(_), do: false
+  defp validate_nested(nil, _parent), do: :ok
+  defp validate_nested([], _parent), do: :ok
+
+  defp validate_nested(list, parent) when is_list(list) do
+    case validate(list) do
+      :ok -> :ok
+      {:error, {:denied_field_name, _}} = err -> err
+      {:error, _} -> {:error, {:invalid_nested_relationships, parent}}
+    end
+  end
+
+  defp validate_nested(_, parent), do: {:error, {:invalid_nested_relationships, parent}}
 
   # JSON-escaped enum literals — Jason escaping is the same grammar ZodGuard
   # tokenizes (double-quoted JSON strings).

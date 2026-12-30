@@ -80,11 +80,19 @@ defmodule AshSurface.Compiler.UnionSchema do
 
   # Distinct member names that emit one key would silently drop a member: refuse.
   defp check_member_collisions(members) do
-    members
-    |> Enum.filter(&(is_map(&1) and is_binary(get(&1, "name"))))
-    |> Enum.map(&get(&1, "name"))
-    |> Enum.map(&{&1, AshSurface.FieldName.emitted(&1)})
-    |> AshSurface.Compiler.EmittedKeys.check(:union)
+    entries =
+      members
+      |> Enum.filter(&(is_map(&1) and is_binary(get(&1, "name"))))
+      |> Enum.map(fn m ->
+        name = get(m, "name")
+        {name, AshSurface.FieldName.emitted(name)}
+      end)
+
+    if length(entries) > 1 do
+      AshSurface.Compiler.EmittedKeys.check(entries, :union)
+    else
+      :ok
+    end
   end
 
   defp render_each(members, opts, depth) do
@@ -113,6 +121,9 @@ defmodule AshSurface.Compiler.UnionSchema do
 
       not (is_binary(name) and name != "") ->
         {:error, {:invalid_union_member, m, index}}
+
+      AshSurface.FieldName.emitted(name) == "__proto__" ->
+        {:error, {:denied_field_name, "__proto__"}}
 
       not (is_nil(tag) or (is_binary(tag) and tag != "")) ->
         {:error, {:invalid_union_member, m, index}}
@@ -307,9 +318,13 @@ defmodule AshSurface.Compiler.UnionSchema do
 
   defp check_disc(facts, opts) do
     tags = facts |> Enum.map(&fact/1) |> Enum.map(& &1.tag) |> Enum.filter(&is_binary/1)
+    disc = discriminator(opts)
 
     cond do
-      discriminator(opts) == "value" and tags != [] ->
+      disc == "__proto__" ->
+        {:error, {:denied_field_name, "__proto__"}}
+
+      disc == "value" and tags != [] ->
         {:error, {:duplicate_member_key, "value"}}
 
       true ->
@@ -354,13 +369,21 @@ defmodule AshSurface.Compiler.UnionSchema do
   end
 
   defp get(map, key) when is_map(map) do
-    case Map.get(map, key) do
-      nil -> Map.get(map, String.to_existing_atom(key))
-      v -> v
+    case Map.fetch(map, key) do
+      {:ok, v} -> v
+      :error when is_binary(key) -> fetch_existing_atom(map, key)
+      :error -> nil
+    end
+  end
+
+  defp get(_, _), do: nil
+
+  defp fetch_existing_atom(map, key) do
+    case Map.fetch(map, String.to_existing_atom(key)) do
+      {:ok, v} -> v
+      :error -> nil
     end
   rescue
     ArgumentError -> nil
   end
-
-  defp get(_, _), do: nil
 end

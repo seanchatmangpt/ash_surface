@@ -97,13 +97,85 @@ defmodule AshSurface.Compiler.TypeFacts do
 
   @doc """
   Display name of an Ash type for the `ash` truth section: Ash's short name
-  when registered, else `inspect/1` (so `{:array, t}` stays the inspected tuple).
+  when registered, else an explicit structural type-name formatting (so
+  `{:array, t}` stays `"{:array, ...}"`).
   """
   @spec type_name(term()) :: String.t()
   def type_name(type) do
     case List.keyfind(Ash.Type.short_names(), type, 1) do
       {name, ^type} -> Atom.to_string(name)
-      nil -> inspect(type)
+      nil -> format_type(type)
+    end
+  end
+
+  defp format_type(mod) when is_atom(mod) and not is_nil(mod) and not is_boolean(mod),
+    do: module_name(mod)
+
+  defp format_type(atom) when is_atom(atom), do: Atom.to_string(atom)
+
+  defp format_type(bin) when is_binary(bin),
+    do: "\"" <> String.replace(bin, "\"", "\\\"") <> "\""
+
+  defp format_type(int) when is_integer(int), do: Integer.to_string(int)
+  defp format_type(flt) when is_float(flt), do: Float.to_string(flt)
+
+  defp format_type(tuple) when is_tuple(tuple) do
+    "{" <> (tuple |> Tuple.to_list() |> Enum.map_join(", ", &format_type/1)) <> "}"
+  end
+
+  defp format_type(list) when is_list(list) do
+    if list != [] and Keyword.keyword?(list) do
+      "[" <> Enum.map_join(list, ", ", fn {k, v} -> "#{k}: #{format_type(v)}" end) <> "]"
+    else
+      "[" <> Enum.map_join(list, ", ", &format_type/1) <> "]"
+    end
+  end
+
+  defp format_type(%{__struct__: mod} = struct) do
+    fields =
+      struct
+      |> Map.from_struct()
+      |> Enum.sort_by(fn {k, _} -> Atom.to_string(k) end)
+      |> Enum.map_join(", ", fn {k, v} -> "#{k}: #{format_type(v)}" end)
+
+    "%#{module_name(mod)}{#{fields}}"
+  end
+
+  defp format_type(map) when is_map(map) do
+    entries =
+      map
+      |> Enum.sort_by(fn {k, _} -> format_type(k) end)
+      |> Enum.map_join(", ", fn
+        {k, v} when is_atom(k) and not is_nil(k) and not is_boolean(k) ->
+          case Atom.to_string(k) do
+            "Elixir." <> _ -> "#{format_type(k)} => #{format_type(v)}"
+            name -> "#{name}: #{format_type(v)}"
+          end
+
+        {k, v} ->
+          "#{format_type(k)} => #{format_type(v)}"
+      end)
+
+    "%{" <> entries <> "}"
+  end
+
+  defp format_type(other) do
+    cond do
+      is_pid(other) ->
+        other |> :erlang.pid_to_list() |> List.to_string()
+
+      is_reference(other) ->
+        other |> :erlang.ref_to_list() |> List.to_string()
+
+      is_port(other) ->
+        other |> :erlang.port_to_list() |> List.to_string()
+
+      is_function(other) ->
+        info = Function.info(other)
+        "&#{module_name(info[:module])}.#{info[:name]}/#{info[:arity]}"
+
+      is_bitstring(other) ->
+        "<<bitstring(#{bit_size(other)})>>"
     end
   end
 
@@ -299,29 +371,27 @@ defmodule AshSurface.Compiler.TypeFacts do
   end
 
   defp type_map(%Type{kind: :embedded_resource} = type, kind) do
-    module = type.resource_module || type.instance_of
+    module = module_name(type.resource_module || type.instance_of)
 
-    %{"kind" => kind, "resource" => inspect(module), "module" => inspect(module)}
-    |> put_new("instance_of", type.instance_of && inspect(type.instance_of))
-    |> Map.put("resource?", true)
+    %{"kind" => kind, "resource?" => true}
+    |> put_new("resource", module)
+    |> put_new("module", module)
+    |> put_new("instance_of", module_name(type.instance_of))
   end
 
   defp type_map(%Type{kind: :resource} = type, kind) do
-    module = type.resource_module || type.instance_of
+    module = module_name(type.resource_module || type.instance_of)
 
-    %{
-      "kind" => kind,
-      "resource" => inspect(module),
-      "instance_of" => inspect(module),
-      "resource?" => true
-    }
+    %{"kind" => kind, "resource?" => true}
+    |> put_new("resource", module)
+    |> put_new("instance_of", module)
   end
 
   defp type_map(%Type{kind: k} = type, kind) when k in [:struct, :map, :keyword] do
     %{"kind" => kind}
     |> put_new("fields", fields(type.fields))
     |> put_new("field_names", Map.get(type.custom || %{}, :field_names))
-    |> put_new("instance_of", type.instance_of && inspect(type.instance_of))
+    |> put_new("instance_of", module_name(type.instance_of))
     |> then(&if(k == :struct and type.instance_of, do: Map.put(&1, "resource?", false), else: &1))
   end
 
@@ -331,10 +401,17 @@ defmodule AshSurface.Compiler.TypeFacts do
 
   defp type_map(%Type{} = type, kind), do: put_module(%{"kind" => kind}, type)
 
-  defp put_module(map, %Type{module: module}) when is_atom(module) and not is_nil(module),
-    do: Map.put(map, "module", inspect(module))
-
+  defp put_module(map, %Type{module: module}), do: put_new(map, "module", module_name(module))
   defp put_module(map, _), do: map
+
+  defp module_name(mod) when is_atom(mod) and not is_nil(mod) and not is_boolean(mod) do
+    case Atom.to_string(mod) do
+      "Elixir." <> _ -> mod |> Module.split() |> Enum.join(".")
+      name -> ":" <> name
+    end
+  end
+
+  defp module_name(_), do: nil
 
   defp fields(nil), do: nil
   defp fields([]), do: nil
@@ -396,41 +473,68 @@ defmodule AshSurface.Compiler.TypeFacts do
 
   # The embedded resource's `field_names` mapping (verbatim wire names), `%{atom => binary}`.
   defp resource_field_names(module) do
-    with true <- AshSurface.Resource in Spark.extensions(module),
-         names when is_list(names) or is_map(names) <-
-           AshSurface.Resource.Info.field_names(module) do
-      Map.new(names, fn {k, v} -> {k, to_string(v)} end)
+    if AshSurface.Resource in Spark.extensions(module) do
+      case AshSurface.Resource.Info.field_names(module) do
+        names when is_list(names) or is_map(names) ->
+          Map.new(names, fn {k, v} -> {k, to_string(v)} end)
+
+        nil ->
+          %{}
+
+        _ ->
+          %{}
+      end
     else
-      _ -> %{}
+      %{}
     end
   end
 
   defp expand_embedded(name, acc, writable_only? \\ true) do
-    module = String.to_existing_atom("Elixir." <> name)
-    acc = Map.put(acc, name, [])
+    case resolve_resource_module(name) do
+      {:ok, module} ->
+        acc = Map.put(acc, name, [])
 
-    renames = resource_field_names(module)
+        renames = resource_field_names(module)
 
-    fields =
-      module
-      |> Ash.Resource.Info.public_attributes()
-      |> Enum.filter(&(not writable_only? or &1.writable? != false))
-      |> Enum.sort_by(&to_string(&1.name))
-      |> Enum.map(fn attr ->
-        omittable? = attr.allow_nil? != false or not is_nil(attr.default)
+        fields =
+          module
+          |> Ash.Resource.Info.public_attributes()
+          |> Enum.filter(&(not writable_only? or &1.writable? != false))
+          |> Enum.sort_by(&to_string(&1.name))
+          |> Enum.map(fn attr ->
+            omittable? = attr.allow_nil? != false or not is_nil(attr.default)
 
-        attr.type
-        |> TypeResolver.resolve(attr.constraints || [])
-        |> definition()
-        |> Map.merge(%{
-          "name" => Map.get(renames, attr.name, to_string(attr.name)),
-          "allow_nil?" => attr.allow_nil? != false
-        })
-        |> then(&if(Map.has_key?(renames, attr.name), do: Map.put(&1, "wire", true), else: &1))
-        |> then(&if(omittable?, do: Map.put(&1, "omittable", true), else: &1))
-      end)
+            attr.type
+            |> TypeResolver.resolve(attr.constraints || [])
+            |> definition()
+            |> Map.merge(%{
+              "name" => Map.get(renames, attr.name, to_string(attr.name)),
+              "allow_nil?" => attr.allow_nil? != false
+            })
+            |> then(&if(Map.has_key?(renames, attr.name), do: Map.put(&1, "wire", true), else: &1))
+            |> then(&if(omittable?, do: Map.put(&1, "omittable", true), else: &1))
+          end)
 
-    acc = Map.put(acc, name, fields)
-    Enum.reduce(fields, acc, &collect(&1, &2))
+        acc = Map.put(acc, name, fields)
+        Enum.reduce(fields, acc, &collect(&1, &2))
+
+      :error ->
+        acc
+    end
   end
+
+  defp resolve_resource_module(name) when is_binary(name) do
+    module = String.to_existing_atom("Elixir." <> name)
+
+    if Code.ensure_loaded?(module) and function_exported?(module, :spark_is, 0) and
+         Ash.Resource.Info.resource?(module) do
+      {:ok, module}
+    else
+      :error
+    end
+  rescue
+    ArgumentError -> :error
+  end
+
+  defp resolve_resource_module(_name), do: :error
 end

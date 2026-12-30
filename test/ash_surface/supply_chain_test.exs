@@ -109,10 +109,10 @@ defmodule AshSurface.SupplyChainTest do
     assert zod["version"] == pkg["dependencies"]["zod"]
   end
 
-  test "document is CycloneDX 1.5 with a content-derived serial and the project root" do
+  test "document is CycloneDX 1.6 with a content-derived serial and the project root" do
     doc = sbom()
     assert doc["bomFormat"] == "CycloneDX"
-    assert doc["specVersion"] == "1.5"
+    assert doc["specVersion"] == "1.6"
     assert doc["serialNumber"] =~ ~r/\Aurn:uuid:[0-9a-f-]{36}\z/
     assert doc["metadata"]["component"]["name"] == "ash_surface"
     assert doc["metadata"]["component"]["version"] == Mix.Project.config()[:version]

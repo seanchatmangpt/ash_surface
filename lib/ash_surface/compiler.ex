@@ -210,9 +210,9 @@ defmodule AshSurface.Compiler do
   # string-keyed definition ZodType/EmbeddedSchema/UnionSchema consume.
   defp input_entry(input, analysis, has_default) do
     %{
-      name: to_string(input.name),
+      name: to_string(Map.get(input, :name)),
       type: if(analysis.kind == "unknown", do: nil, else: analysis.kind),
-      allow_nil: !!input.allow_nil?,
+      allow_nil: Map.get(input, :allow_nil?) != false,
       has_default: has_default,
       required: Map.get(input, :required?),
       constraints: analysis.declared_constraints,
@@ -242,7 +242,7 @@ defmodule AshSurface.Compiler do
         action.inputs
         |> Kernel.||([])
         |> Enum.map(
-          &input_entry(&1, TypeFacts.analyze_type(Map.get(&1, :type)), !!&1.has_default?)
+          &input_entry(&1, TypeFacts.analyze_type(Map.get(&1, :type)), Map.get(&1, :has_default?) == true)
         )
         |> Enum.sort_by(& &1.name),
       outputs:
@@ -270,12 +270,12 @@ defmodule AshSurface.Compiler do
       inputs:
         action.arguments
         |> Kernel.||([])
-        |> Enum.filter(& &1.public?)
+        |> Enum.filter(&(Map.get(&1, :public?) == true))
         |> Enum.map(
           &input_entry(
             &1,
             TypeFacts.analyze(Map.get(&1, :type), Map.get(&1, :constraints)),
-            !is_nil(&1.default)
+            not is_nil(Map.get(&1, :default))
           )
         )
         |> Enum.sort_by(& &1.name),
@@ -422,7 +422,7 @@ defmodule AshSurface.Compiler do
 
   ## Digest (the frozen AshSurface canon, applied to the normalized map)
 
-  defp digest(normalized), do: AshSurface.Digest.content_digest(normalized)
+  defp digest(normalized), do: AshSurface.Digest.content_digest_sha512(normalized)
 
   defp module_name(module), do: module |> Module.split() |> Enum.join(".")
 end

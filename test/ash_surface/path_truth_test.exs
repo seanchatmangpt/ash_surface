@@ -49,7 +49,7 @@ defmodule AshSurface.PathTruthTest do
   # Intentional external refs: {id, regex, reason}. A ref matching any entry
   # is exempt from existence checks; the reason is surfaced in failure text.
   @allowlist [
-    {:branch_ref, ~r/^exp\/v\d+$/,
+    {:branch_ref, ~r/^exp\/v\d+\z/,
      "git branch provenance ref (PROJECTORS.md §6) — lives in git history, not this tree"},
     {:emitted_artifact, ~r/^\{prefix\}/,
      "projector-emitted artifact family — written to a scratch :target_dir, not a repo file"},
@@ -241,7 +241,7 @@ defmodule AshSurface.PathTruthTest do
       String.starts_with?(token, "node:") ->
         {:skip, :node_import}
 
-      Regex.match?(~r/^[A-Za-z0-9._?!]+\/\d+$/, token) ->
+      Regex.match?(~r/^[A-Za-z0-9._?!]+\/\d+\z/, token) ->
         {:skip, :arity_ref}
 
       Regex.match?(~r/^\.[a-z]+$/, token) ->
@@ -270,11 +270,11 @@ defmodule AshSurface.PathTruthTest do
     expand(token)
   end
 
-  defp raw_token_is_line_ref?(token), do: Regex.match?(~r/:\d+(?:[–—-]\d+)?$/u, token)
+  defp raw_token_is_line_ref?(token), do: Regex.match?(~r/:\d+(?:[–—-]\d+)?\z/u, token)
 
   # `lib/.../file.ex:161` and `...live_view.ex:28–31` are file cites with a
   # line/range suffix; the file is the subject, the line number is prose.
-  defp strip_line_ref(token), do: Regex.replace(~r/:\d+(?:[–—-]\d+)?$/u, token, "")
+  defp strip_line_ref(token), do: Regex.replace(~r/:\d+(?:[–—-]\d+)?\z/u, token, "")
 
   # Single-level brace expansion: `lib/ash_surface/intent/{candidate,dispatch}.ex`
   # cites both concrete files. (Tokens *starting* with `{` are emitted-artifact

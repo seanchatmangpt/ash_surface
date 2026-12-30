@@ -217,14 +217,21 @@ defmodule AshSurface.Parity.ExcludeSpec do
   defp mix_spec(path) do
     empty = %{exclude: [], include: [], only: [], problems: []}
 
-    with {:ok, text} <- File.read(path),
-         {:ok, ast} <- Code.string_to_quoted(text) do
-      ast
-      |> string_runs()
-      |> Enum.flat_map(&String.split/1)
-      |> flags(empty)
-    else
-      _ -> empty
+    case File.read(path) do
+      {:ok, text} ->
+        case Code.string_to_quoted(text) do
+          {:ok, ast} ->
+            ast
+            |> string_runs()
+            |> Enum.flat_map(&String.split/1)
+            |> flags(empty)
+
+          {:error, _reason} ->
+            empty
+        end
+
+      {:error, _reason} ->
+        empty
     end
   end
 

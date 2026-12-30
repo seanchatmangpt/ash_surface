@@ -37,7 +37,7 @@ defmodule AshSurface.Projector.VoiceKiosk do
   end
 
   defp project_surface(%AshSurface.Surface{} = surface, opts) do
-    prefix = Keyword.get(opts, :prefix, "voice_kiosk")
+    prefix = validate_prefix!(Keyword.get(opts, :prefix, "voice_kiosk"))
     ir = voice_ir(surface, opts)
     artifacts = %{"#{prefix}.voice.json" => Jason.encode!(ir, pretty: true)}
 
@@ -47,6 +47,16 @@ defmodule AshSurface.Projector.VoiceKiosk do
     end
 
     {:ok, artifacts, %{prefix: prefix, intent_count: length(ir["intents"])}}
+  end
+
+  defp validate_prefix!(prefix) do
+    if is_binary(prefix) and prefix != "" and prefix not in [".", ".."] and
+         not String.contains?(prefix, ["/", "\\", <<0>>]) do
+      prefix
+    else
+      raise ArgumentError,
+            ":prefix must be a non-empty filename stem without path separators or null bytes"
+    end
   end
 
   @doc "Projects the surface IR into sorted voice intents: prompts, slots, gating."
@@ -87,12 +97,15 @@ defmodule AshSurface.Projector.VoiceKiosk do
     resources
     |> resource_fields(resource)
     |> Enum.map(fn {name, defn} ->
+      allow_nil = Map.get(defn, "allow_nil?", Map.get(defn, "allow_nil"))
+
       %{
         "name" => name,
         "grammar" => Map.get(@grammar, get_in(defn, ["type", "kind"]), "any value"),
-        "required" => defn["allow_nil?"] != true
+        "required" => allow_nil == false
       }
     end)
+    |> Enum.sort_by(& &1["name"])
   end
 
   defp resource_fields(resources, name) do

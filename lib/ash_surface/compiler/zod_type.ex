@@ -207,12 +207,19 @@ defmodule AshSurface.Compiler.ZodType do
   # `zod_mapping_overrides` `{Module, expr}` entries): the definition's
   # `"type" => %{"module" => "Mod"}` is looked up by `inspect(Mod)`.
   defp module_override(definition, opts) do
-    with %{} = type <- get(definition, "type"),
-         module when is_binary(module) <- get(type, "module") do
-      Map.get(overrides(opts), module) || Map.get(@third_party_types, module) ||
-        type_name_expression(module, kind_of(definition))
-    else
-      _ -> nil
+    case get(definition, "type") do
+      %{} = type ->
+        case get(type, "module") do
+          module when is_binary(module) ->
+            Map.get(overrides(opts), module) || Map.get(@third_party_types, module) ||
+              type_name_expression(module, kind_of(definition))
+
+          _ ->
+            nil
+        end
+
+      _ ->
+        nil
     end
   end
 
@@ -248,7 +255,7 @@ defmodule AshSurface.Compiler.ZodType do
       storage_schema(Ash.Type.storage_type(mod))
     end
   rescue
-    _ -> nil
+    _err in [ArgumentError, FunctionClauseError, UndefinedFunctionError] -> nil
   end
 
   @storage_kinds %{
@@ -441,12 +448,19 @@ defmodule AshSurface.Compiler.ZodType do
           {nil, %{}}
       end
 
-    with true <- kind in @string_kinds,
-         source when is_binary(source) <- cget(constraints, "match"),
-         {:error, reason} <- translate_regex(source, js_flags(cget(constraints, "match_flags"))) do
-      [%{constraint: "match", source: source, reason: reason}]
+    if kind in @string_kinds do
+      case cget(constraints, "match") do
+        source when is_binary(source) ->
+          case translate_regex(source, js_flags(cget(constraints, "match_flags"))) do
+            {:error, reason} -> [%{constraint: "match", source: source, reason: reason}]
+            {:ok, _body} -> []
+          end
+
+        _ ->
+          []
+      end
     else
-      _ -> []
+      []
     end
   end
 
@@ -698,14 +712,35 @@ defmodule AshSurface.Compiler.ZodType do
     end
   end
 
-  defp get(map, key) when is_map(map) do
-    case Map.get(map, key) do
-      nil -> Map.get(map, String.to_atom(key))
-      value -> value
+  defp get(map, key) when is_map(map) and is_binary(key) do
+    case Map.fetch(map, key) do
+      {:ok, value} -> value
+      :error -> fetch_existing_atom(map, key)
     end
   end
 
+  defp get(map, key) when is_map(map) and is_atom(key) do
+    case Map.fetch(map, key) do
+      {:ok, value} -> value
+      :error -> fetch_or_nil(map, Atom.to_string(key))
+    end
+  end
+
+  defp get(map, key) when is_map(map), do: fetch_or_nil(map, key)
   defp get(_, _), do: nil
+
+  defp fetch_existing_atom(map, key) do
+    fetch_or_nil(map, String.to_existing_atom(key))
+  rescue
+    ArgumentError -> nil
+  end
+
+  defp fetch_or_nil(map, key) do
+    case Map.fetch(map, key) do
+      {:ok, value} -> value
+      :error -> nil
+    end
+  end
 
   defp cget(constraints, key), do: get(constraints, key)
 end

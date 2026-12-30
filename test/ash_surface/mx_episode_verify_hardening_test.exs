@@ -36,11 +36,13 @@ defmodule AshSurface.MXEpisodeVerifyHardeningTest do
           action_ids: [],
           digest: AshSurface.contract_digest(%{})
         },
-        receipt_hash: String.duplicate("7", 64),
+        receipt_hash: "sha512:" <> String.duplicate("7", 128),
         subject_repo: "zoela_phx",
         subject_head: "9a1b2c",
         consequence_id: "t1",
-        episode_id: "MXEpisode/2026-09-17/000009"
+        episode_id: "MXEpisode/2026-09-17/000009",
+        resulting_standing: "ALIVE",
+        cost_score: 1.0
       })
 
     episode

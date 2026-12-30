@@ -60,6 +60,7 @@ defmodule AshSurface.Compiler.EmbeddedSchema do
           {:ok, String.t()}
           | {:error,
              {:cyclic_schema, [String.t()]}
+             | {:invalid_cycle_depth, term()}
              | {:schema_too_large, non_neg_integer(), pos_integer()}
              | {:invalid_field, term()}
              | {:denied_field_name, String.t()}}
@@ -91,7 +92,11 @@ defmodule AshSurface.Compiler.EmbeddedSchema do
   @spec render(map(), keyword()) :: result()
   def render(definition, opts \\ []) when is_map(definition) do
     state = build_state(opts)
-    with {:ok, out} <- do_render(definition, state, []), do: cap(out, state)
+
+    with :ok <- validate_cycle_depth(state.depth),
+         {:ok, out} <- do_render(definition, state, []) do
+      cap(out, state)
+    end
   end
 
   @doc """
@@ -155,7 +160,8 @@ defmodule AshSurface.Compiler.EmbeddedSchema do
   def render_program(definition, opts \\ []) when is_map(definition) do
     state = build_state(opts)
 
-    with {:ok, named} <- plan(definition, state),
+    with :ok <- validate_cycle_depth(state.depth),
+         {:ok, named} <- plan(definition, state),
          state = %{state | named: named},
          {:ok, decls} <- render_declarations(named, state),
          {:ok, expr} <- do_render(definition, state, []),
@@ -196,11 +202,25 @@ defmodule AshSurface.Compiler.EmbeddedSchema do
     shared = for {name, n} <- counts, n > 1, do: name
     names = (cyclic ++ shared) |> Enum.uniq() |> Enum.sort()
 
-    pairs = Enum.map(names, &{&1, identifier(&1, state.suffix)})
+    with {:ok, pairs} <- build_identifiers(names, state.suffix) do
+      case pairs |> Enum.frequencies_by(&elem(&1, 1)) |> Enum.find(fn {_, n} -> n > 1 end) do
+        nil -> {:ok, Map.new(pairs)}
+        {id, _} -> {:error, {:identifier_collision, id}}
+      end
+    end
+  end
 
-    case pairs |> Enum.frequencies_by(&elem(&1, 1)) |> Enum.find(fn {_, n} -> n > 1 end) do
-      nil -> {:ok, Map.new(pairs)}
-      {id, _} -> {:error, {:identifier_collision, id}}
+  defp build_identifiers(names, suffix) do
+    names
+    |> Enum.reduce_while({:ok, []}, fn name, {:ok, acc} ->
+      case identifier(name, suffix) do
+        {:ok, id} -> {:cont, {:ok, [{name, id} | acc]}}
+        {:error, _} = error -> {:halt, error}
+      end
+    end)
+    |> case do
+      {:ok, pairs} -> {:ok, Enum.reverse(pairs)}
+      error -> error
     end
   end
 
@@ -244,7 +264,7 @@ defmodule AshSurface.Compiler.EmbeddedSchema do
           (kind in ["struct", "embedded_resource"] and resource_ref?(type, state)) ->
         ref_name(type, state)
 
-      kind == "embedded_resource" and not match?(%{"fields" => [_ | _]}, type) ->
+      kind == "embedded_resource" and not inline_fields?(type) ->
         ref_name(type, state)
 
       kind in @containers ->
@@ -265,7 +285,11 @@ defmodule AshSurface.Compiler.EmbeddedSchema do
   defp identifier(name, suffix) do
     base = String.replace(name, ~r/[^A-Za-z0-9_]/, "_")
     base = if Regex.match?(~r/\A[0-9]/, base), do: "_" <> base, else: base
-    base <> suffix
+    id = base <> suffix
+
+    if id == "z" or String.starts_with?(id, "__"),
+      do: {:error, {:denied_identifier, id}},
+      else: {:ok, id}
   end
 
   defp render_declarations(named, state) do
@@ -285,21 +309,27 @@ defmodule AshSurface.Compiler.EmbeddedSchema do
     end
   end
 
-  defp named_ref(type, state) do
-    with %{} <- state.named,
-         [name] <- ref_name(type, state),
-         id when is_binary(id) <- Map.get(state.named, name) do
-      {:ok, @ref_open <> id <> @ref_close}
-    else
-      _ -> :error
+  defp named_ref(type, %{named: named} = state) when is_map(named) do
+    case ref_name(type, state) do
+      [name] ->
+        case Map.fetch(named, name) do
+          {:ok, id} when is_binary(id) -> {:ok, @ref_open <> id <> @ref_close}
+          {:ok, _non_binary} -> :error
+          :error -> :error
+        end
+
+      [] ->
+        :error
     end
   end
+
+  defp named_ref(_type, _state), do: :error
 
   defp build_state(opts) do
     %{
       resources: Keyword.get(opts, :resources, %{}),
       depth: Keyword.get(opts, :cycle_depth),
-      suffix: Keyword.get(opts, :schema_suffix) || AshSurface.Config.zod_schema_suffix(),
+      suffix: schema_suffix(opts),
       non_resources: Keyword.get(opts, :non_resources, []),
       max_bytes: Keyword.get(opts, :max_bytes, @default_max_bytes),
       object_suffix:
@@ -307,6 +337,19 @@ defmodule AshSurface.Compiler.EmbeddedSchema do
       select: opts |> Keyword.get(:select) |> select_names(),
       named: nil
     }
+  end
+
+  defp schema_suffix(opts) do
+    case Keyword.get(opts, :schema_suffix) do
+      s when is_binary(s) and s != "" ->
+        s
+
+      _ ->
+        case AshSurface.Config.zod_schema_suffix() do
+          s when is_binary(s) and s != "" -> s
+          _ -> "ZodSchema"
+        end
+    end
   end
 
   defp select_names(nil), do: nil
@@ -321,7 +364,10 @@ defmodule AshSurface.Compiler.EmbeddedSchema do
 
   defp do_render(%{"type" => %{"kind" => kind} = type} = definition, state, path) do
     cond do
-      (kind == "resource" or kind in ["struct", "embedded_resource"]) and
+      (kind == "resource" or
+         (kind == "struct" and resource_ref?(type, state)) or
+         kind == "embedded_resource") and
+        not inline_fields?(type) and
           match?({:ok, _}, named_ref(type, state)) ->
         {:ok, ref} = named_ref(type, state)
         {:ok, wrap(ref, definition)}
@@ -365,7 +411,15 @@ defmodule AshSurface.Compiler.EmbeddedSchema do
     end
   end
 
+  defp inline_fields?(%{"fields" => fields}) when is_list(fields), do: fields != []
+  defp inline_fields?(%{"fields" => fields}) when is_map(fields), do: map_size(fields) > 0
+  defp inline_fields?(_), do: false
+
   defp resource_ref?(%{"fields" => [_ | _]}, _state), do: false
+
+  defp resource_ref?(%{"fields" => fields}, _state) when is_map(fields) and map_size(fields) > 0,
+    do: false
+
   defp resource_ref?(%{"kind" => "embedded_resource"}, _state), do: false
   defp resource_ref?(%{"resource?" => false}, _state), do: false
 
@@ -446,16 +500,22 @@ defmodule AshSurface.Compiler.EmbeddedSchema do
   # Cycle tracking: only named (resource-keyed) containers participate.
   defp enter(nil, state, path, fun), do: fun.(state, path)
 
-  defp enter(key, state, path, fun) do
-    seen = Enum.count(path, &(&1 == key))
+  defp enter(key, %{depth: depth} = state, path, fun) do
+    with :ok <- validate_cycle_depth(depth) do
+      seen = Enum.count(path, &(&1 == key))
 
-    cond do
-      seen == 0 -> fun.(state, path ++ [key])
-      state.depth == nil -> {:error, {:cyclic_schema, path ++ [key]}}
-      seen > state.depth -> {:ok, @record}
-      true -> fun.(state, path ++ [key])
+      cond do
+        seen == 0 -> fun.(state, path ++ [key])
+        depth == nil -> {:error, {:cyclic_schema, path ++ [key]}}
+        seen > depth -> {:ok, @record}
+        true -> fun.(state, path ++ [key])
+      end
     end
   end
+
+  defp validate_cycle_depth(nil), do: :ok
+  defp validate_cycle_depth(depth) when is_integer(depth) and depth >= 0, do: :ok
+  defp validate_cycle_depth(depth), do: {:error, {:invalid_cycle_depth, depth}}
 
   # Type-level wire names (`"field_names"` on a map/struct/keyword type, from a NewType
   # `typescript_field_names/0` callback): the mapped name is emitted verbatim as the key.
@@ -509,30 +569,41 @@ defmodule AshSurface.Compiler.EmbeddedSchema do
     end
   end
 
-  defp render_field(field, _state, _path) when not is_map(field),
-    do: {:error, {:invalid_field, field}}
-
-  # `__proto__` is refused (ZodGuard denies the key; emitted as a plain object-literal key
-  # it would set the prototype instead of defining a property).
-  defp render_field(%{"name" => name}, _state, _path) when name in ["__proto__", :__proto__],
-    do: {:error, {:denied_field_name, "__proto__"}}
-
-  defp render_field(field, state, path) do
+  defp render_field(%{"name" => raw} = field, state, path)
+       when is_binary(raw) and raw != "" do
     # `"wire" => true`: the name is final (a `field_names` mapping, verbatim); every other
     # key goes through the explicitly configured output formatter.
     name =
       if field["wire"] == true,
-        do: to_string(field["name"]),
-        else: AshSurface.FieldName.emitted(field["name"])
+        do: raw,
+        else: AshSurface.FieldName.emitted(raw)
 
-    definition = Map.put_new(field, "type", %{"kind" => "unknown"})
+    # `__proto__` is refused (ZodGuard denies the key; emitted as a plain object-literal key
+    # it would set the prototype instead of defining a property).
+    if raw == "__proto__" or name == "__proto__" do
+      {:error, {:denied_field_name, "__proto__"}}
+    else
+      definition = Map.put_new(field, "type", %{"kind" => "unknown"})
 
-    with {:ok, expr} <- do_render(definition, state, path) do
-      if state.named != nil and String.contains?(expr, @ref_open),
-        do: {:ok, "get #{key(name)}() { return #{expr} }"},
-        else: {:ok, "#{key(name)}: #{expr}"}
+      with {:ok, expr} <- do_render(definition, state, path) do
+        getter? = state.named != nil and String.contains?(expr, @ref_open)
+
+        cond do
+          getter? and String.starts_with?(name, "__") ->
+            {:error, {:denied_field_name, name}}
+
+          getter? ->
+            {:ok, "get #{key(name)}() { return #{expr} }"}
+
+          true ->
+            {:ok, "#{key(name)}: #{expr}"}
+        end
+      end
     end
   end
+
+  defp render_field(field, _state, _path),
+    do: {:error, {:invalid_field, field}}
 
   # nullable then optional, applied to container bodies only; scalars get
   # `.nullable()` from ZodType.fragment/1 and `.optional()` here.
@@ -550,6 +621,7 @@ defmodule AshSurface.Compiler.EmbeddedSchema do
   end
 
   defp nullable(body, %{"allow_nil?" => true}), do: body <> ".nullable()"
+  defp nullable(body, %{"allow_nil" => true}), do: body <> ".nullable()"
   defp nullable(body, _), do: body
 
   defp optional(body, definition) do

@@ -249,7 +249,7 @@ defmodule AshSurface.Resource.Verifiers.ActionTypeFieldNames do
       %{}
     end
   rescue
-    _ -> %{}
+    _err in [UndefinedFunctionError, ArgumentError, KeyError, FunctionClauseError] -> %{}
   end
 
   defp mappings(mod) when is_atom(mod) and not is_nil(mod) do

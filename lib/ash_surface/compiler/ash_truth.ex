@@ -92,7 +92,7 @@ defmodule AshSurface.Compiler.AshTruth do
   def section(%IR.Ash{} = node, _opts \\ []) do
     section = %{
       section: @section,
-      resource: inspect(node.resource),
+      resource: module_name(node.resource),
       action: node.action,
       action_type: node.action_type,
       inputs: Enum.map(node.inputs, &input_fact/1),
@@ -134,7 +134,7 @@ defmodule AshSurface.Compiler.AshTruth do
       input = %IR.Input{
         name: argument.name,
         type: type_name(argument.type),
-        required: not argument.allow_nil?,
+        required: argument.allow_nil? == false,
         default: argument.default
       }
 
@@ -197,7 +197,7 @@ defmodule AshSurface.Compiler.AshTruth do
         %IR.Policy{
           bypass: policy.bypass? == true,
           conditions: Enum.map(policy.condition, &condition_fact/1),
-          checks: Enum.map(policy.policies, &check_fact/1)
+          checks: Enum.map(policy.policies, &policy_check_fact/1)
         }
       end)
     else
@@ -206,14 +206,18 @@ defmodule AshSurface.Compiler.AshTruth do
   end
 
   defp condition_fact({module, opts}) do
-    %{check: inspect(module), opts: authored_opts(opts)}
+    %{check: module_name(module), opts: authored_opts(opts)}
   end
 
   # The authorizer compiler injects an :access_type execution hint into
   # condition opts; it is evaluation machinery, not an authored policy fact.
   defp authored_opts(opts), do: opts |> Keyword.delete(:access_type) |> Map.new()
 
-  defp check_fact(check), do: %{check: inspect(check.check_module), kind: check.type}
+  defp policy_check_fact(check), do: %{check: module_name(check.check_module), kind: check.type}
+
+  defp module_name(mod) when is_atom(mod) and not is_nil(mod) and not is_boolean(mod) do
+    mod |> Module.split() |> Enum.join(".")
+  end
 
   defp type_name(type), do: TypeFacts.type_name(type)
 

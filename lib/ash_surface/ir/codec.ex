@@ -40,14 +40,11 @@ defmodule AshSurface.IR.Codec do
       UTF-8 string/number/boolean/nil leaves; lists; maps) — anything else is
       typed-rejected. The returned struct's `digest` is always recomputed from
       the admitted content.
-    * `digest/1` — the existing `AshSurface` digest canon: SHA-256 over
-      `:erlang.term_to_binary/1` of the canonical term (map keys stringified
-      and sorted recursively; list order preserved and semantic), hex-encoded
-      lowercase. The canon is private upstream (`AshSurface.digest/2` in
-      lib/ash_surface.ex); exactly as `AshSurface.Health` does, this module
-      runs the same pipeline and agreement is pinned by tests against freshly
-      built real `AshSurface.from_manifest/2` surfaces, so any upstream drift
-      breaks the suite.
+    * `digest/1` — delegates to `AshSurface.Digest.content_digest_sha512/1`:
+      ABI v2 SHA-512 over `:erlang.term_to_binary/2` with `[:deterministic]`
+      of the canonical term (map keys stringified and sorted recursively;
+      list order preserved and semantic), prefixed with `"sha512:"` and
+      hex-encoded lowercase (128 hex characters).
 
   Key-order honesty: every canonical map is built with keys inserted in
   sorted order, and small maps iterate key-sorted (Erlang flatmaps), so Jason
@@ -139,7 +136,7 @@ defmodule AshSurface.IR.Codec do
     end
   end
 
-  defp name?(value), do: is_binary(value) or is_atom(value)
+  defp name?(value), do: is_binary(value) or (is_atom(value) and not is_boolean(value))
   defp order?(value), do: is_nil(value) or is_integer(value)
 
   defp aria?(nil), do: true
@@ -156,15 +153,32 @@ defmodule AshSurface.IR.Codec do
   defp aria?(_), do: false
 
   @doc """
-  Content-addresses a canonical map with the existing `AshSurface` digest
-  canon: SHA-256 over `:erlang.term_to_binary/1` of the canonical term, as
-  lowercase hex (64 characters).
+  Content-addresses a canonical map with the ABI v2 `AshSurface` digest
+  canon: SHA-512 over `:erlang.term_to_binary/2` with `[:deterministic]` of
+  the canonical term, prefixed with `"sha512:"` as lowercase hex (128 hex
+  characters).
   """
   @spec digest(map()) :: String.t()
   def digest(canonical_map) when is_map(canonical_map),
-    do: AshSurface.Digest.content_digest(canonical_map)
+    do: AshSurface.Digest.content_digest_sha512(canonical_map)
 
-  def digest(other), do: raise(ArgumentError, "digest/1 requires a map, got: #{inspect(other)}")
+  def digest(other), do: raise(ArgumentError, "digest/1 requires a map, got: #{type_label(other)}")
+
+  defp type_label(nil), do: "nil"
+  defp type_label(value) when is_boolean(value), do: "boolean"
+  defp type_label(value) when is_atom(value), do: "atom"
+  defp type_label(value) when is_binary(value), do: "binary"
+  defp type_label(value) when is_bitstring(value), do: "bitstring"
+  defp type_label(value) when is_integer(value), do: "integer"
+  defp type_label(value) when is_float(value), do: "float"
+  defp type_label(value) when is_list(value), do: "list"
+  defp type_label(value) when is_tuple(value), do: "tuple"
+  defp type_label(value) when is_map(value), do: "map"
+  defp type_label(value) when is_function(value), do: "function"
+  defp type_label(value) when is_pid(value), do: "pid"
+  defp type_label(value) when is_port(value), do: "port"
+  defp type_label(value) when is_reference(value), do: "reference"
+  defp type_label(_other), do: "term"
 
   defp section_to_map(nil, _module, _fields), do: nil
 

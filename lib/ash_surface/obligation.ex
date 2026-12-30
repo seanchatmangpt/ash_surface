@@ -89,8 +89,10 @@ defmodule AshSurface.Obligation do
         postcondition_ref
       })
 
+    "sha512:" <> identity_hex = identity_digest
+
     %__MODULE__{
-      obligation_id: "obl_" <> binary_part(identity_digest, 0, 16),
+      obligation_id: "obl_" <> binary_part(identity_hex, 0, 16),
       exact_subject: exact_subject,
       capability_id: capability_id,
       cause_ref: cause_ref,
@@ -122,5 +124,5 @@ defmodule AshSurface.Obligation do
     }
   end
 
-  defp digest(term), do: AshSurface.Digest.deterministic_term_digest(term)
+  defp digest(term), do: AshSurface.Digest.deterministic_term_digest_sha512(term)
 end

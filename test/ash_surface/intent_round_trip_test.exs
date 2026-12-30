@@ -298,7 +298,8 @@ defmodule AshSurface.IntentRoundTripTest.RecordingFakeBus do
   def calls({_mod, ref}), do: Agent.get(ref, & &1)
 
   defp candidate_digest(candidate) do
-    :crypto.hash(:sha256, :erlang.term_to_binary(candidate)) |> Base.encode16(case: :lower)
+    :crypto.hash(:sha256, :erlang.term_to_binary(candidate, [:deterministic]))
+    |> Base.encode16(case: :lower)
   end
 end
 

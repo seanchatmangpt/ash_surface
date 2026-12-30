@@ -115,12 +115,13 @@ defmodule AshSurface.CapacityGateTest do
     assert output =~ "malformed telemetry"
   end
 
-  test "default-path run: absent default log refuses (exit 1), present log is judged on content" do
+  test "default-path run: absent default log refuses (exit 1), present log passes (exit 0)" do
     default_log = Path.join(File.cwd!(), "capacity-ride/log.ndjson")
     {output, status} = run_gate_at_default_path()
 
     if File.exists?(default_log) do
-      assert status in [0, 1]
+      assert status == 0
+      assert output =~ "capacity_gate: OK"
       refute output =~ "REFUSED_MISSING_TELEMETRY"
     else
       assert status == 1

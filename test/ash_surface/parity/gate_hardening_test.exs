@@ -315,7 +315,7 @@ defmodule AshSurface.Parity.GateHardeningTest do
                "parity: total=2 pass=1 divergence=0 non_goal=0 broken=0 missing=1"
 
       assert Report.summary(Report.evaluate(root: Path.join(root, "nope"))) =~
-               ~r/^parity: total=\d+ pass=\d+ divergence=\d+ non_goal=\d+ broken=[1-9]\d* missing=\d+$/
+               ~r/^parity: total=\d+ pass=\d+ divergence=\d+ non_goal=\d+ broken=[1-9]\d* missing=\d+\z/
     end
   end
 

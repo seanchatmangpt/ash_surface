@@ -212,29 +212,34 @@ defmodule AshSurface.Parity.Register do
   """
   @spec receipt_evidence_problems(row(), Path.t()) :: [String.t()]
   def receipt_evidence_problems(row, root) do
-    path = Path.join(root, row.receipt)
+    if row.receipt != "" and Path.type(row.receipt) == :relative and
+         ".." not in Path.split(row.receipt) do
+      case File.read(Path.join(root, row.receipt)) do
+        {:ok, body} ->
+          body_lines =
+            body |> String.split("\n") |> Enum.reject(&String.match?(&1, ~r/^Standing:/))
 
-    with true <- row.receipt != "" and Path.type(row.receipt) == :relative,
-         true <- ".." not in Path.split(row.receipt),
-         {:ok, body} <- File.read(path) do
-      body_lines = body |> String.split("\n") |> Enum.reject(&String.match?(&1, ~r/^Standing:/))
-      text = Enum.join(body_lines, "\n")
+          text = Enum.join(body_lines, "\n")
 
-      []
-      |> need(
-        Enum.any?(body_lines, &String.match?(&1, ~r/\bPASS\b/)),
-        "receipt has zero PASS evidence lines"
-      )
-      |> need(
-        not Regex.match?(~r/\b(FAIL|FAILED|SKIP|SKIPPED|BLOCKED)\b/, text),
-        "receipt contains FAIL/SKIP/BLOCKED token (a closed row cannot launder failures)"
-      )
-      |> need(
-        row.court != "" and String.contains?(text, row.court),
-        "receipt does not name court file #{inspect(row.court)}"
-      )
+          []
+          |> need(
+            Enum.any?(body_lines, &String.match?(&1, ~r/\bPASS\b/)),
+            "receipt has zero PASS evidence lines"
+          )
+          |> need(
+            not Regex.match?(~r/\b(FAIL|FAILED|SKIP|SKIPPED|BLOCKED)\b/, text),
+            "receipt contains FAIL/SKIP/BLOCKED token (a closed row cannot launder failures)"
+          )
+          |> need(
+            row.court != "" and String.contains?(text, row.court),
+            "receipt does not name court file #{inspect(row.court)}"
+          )
+
+        {:error, _reason} ->
+          []
+      end
     else
-      _ -> []
+      []
     end
   end
 

@@ -15,7 +15,9 @@ defmodule AuditTrail.ResourceCompositionCourtTest do
 
   def compile_specimens(_ctx) do
     dir = specimens_dir!()
+    prev_ignore = Code.get_compiler_option(:ignore_module_conflict)
     Code.compiler_options(ignore_module_conflict: true)
+    on_exit(fn -> Code.compiler_options(ignore_module_conflict: prev_ignore) end)
 
     for f <- @specimens_files do
       Code.compile_file(f, dir)
@@ -298,7 +300,7 @@ defmodule AuditTrail.ResourceCompositionCourtTest do
   defp alpha_digest(mod) do
     {:ok, compiled} = Alpha.Info.compiled(mod)
 
-    :crypto.hash(:sha256, :erlang.term_to_binary(normalized_alpha(compiled)))
+    :crypto.hash(:sha256, :erlang.term_to_binary(normalized_alpha(compiled), [:deterministic]))
     |> Base.encode16()
   end
 
@@ -317,7 +319,7 @@ defmodule AuditTrail.ResourceCompositionCourtTest do
         end
     }
 
-    :crypto.hash(:sha256, :erlang.term_to_binary(snapshot)) |> Base.encode16()
+    :crypto.hash(:sha256, :erlang.term_to_binary(snapshot, [:deterministic])) |> Base.encode16()
   end
 
   defp normalized_alpha(compiled) do

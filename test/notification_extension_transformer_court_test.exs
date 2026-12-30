@@ -193,7 +193,8 @@ defmodule NotificationExtension.ResourceTransformerClosureCourt do
     end
   end
 
-  defp persisted_binary(draft), do: draft |> persisted() |> :erlang.term_to_binary()
+  defp persisted_binary(draft),
+    do: draft |> persisted() |> :erlang.term_to_binary([:deterministic])
 
   # ===========================================================================
   # (a) PARITY: persisted state equals the Spark-declared inputs.

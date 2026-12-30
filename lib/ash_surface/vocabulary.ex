@@ -46,6 +46,8 @@ defmodule AshSurface.Vocabulary do
   @dimension_classes [:low, :medium, :high]
   @dimension_priority [:cost, :latency, :privacy]
   @digest_hex_length 64
+  @sha512_prefix "sha512:"
+  @sha512_hex_length 128
   @dispatch_outcomes ["SUCCESS", "UNKNOWN_AFTER_DISPATCH"]
   @dispatch_states ["not_dispatched", "completed", "unknown_after_dispatch"]
   @idempotency_protocol "ash_surface.idempotency/1"
@@ -89,6 +91,14 @@ defmodule AshSurface.Vocabulary do
   @doc "Length of a lowercase-hex sha256 digest."
   @spec digest_hex_length() :: pos_integer()
   def digest_hex_length, do: @digest_hex_length
+
+  @doc "Prefix carried by ABI v2 sha512 digests."
+  @spec sha512_prefix() :: String.t()
+  def sha512_prefix, do: @sha512_prefix
+
+  @doc "Length of the lowercase-hex body of an ABI v2 sha512 digest."
+  @spec sha512_hex_length() :: pos_integer()
+  def sha512_hex_length, do: @sha512_hex_length
 
   @doc "Dispatch outcomes (post-dispatch failure is never a verified standing)."
   @spec dispatch_outcomes() :: [String.t(), ...]
@@ -171,6 +181,47 @@ defmodule AshSurface.Vocabulary do
   def digest?(value) do
     digest_shape?(value) and value =~ ~r/\A[0-9a-f]+\z/
   end
+
+  @doc """
+  True when `value` has the `sha512:` ABI v2 digest byte shape: the `"sha512:"`
+  prefix followed by `sha512_hex_length/0` bytes. Shape only; case is not
+  judged here.
+
+  ## Examples
+
+      iex> AshSurface.Vocabulary.sha512_digest_shape?("sha512:" <> String.duplicate("a", 128))
+      true
+
+      iex> AshSurface.Vocabulary.sha512_digest_shape?(String.duplicate("a", 128))
+      false
+  """
+  @spec sha512_digest_shape?(term()) :: boolean()
+  def sha512_digest_shape?(@sha512_prefix <> hex), do: byte_size(hex) == @sha512_hex_length
+  def sha512_digest_shape?(_other), do: false
+
+  @doc """
+  True when `value` is a canonical non-zero ABI v2 `sha512:` digest: the
+  `"sha512:"` prefix followed by `sha512_hex_length/0` lowercase hex
+  characters, excluding the all-zero digest.
+
+  ## Examples
+
+      iex> AshSurface.Vocabulary.sha512_digest?("sha512:" <> String.duplicate("a", 128))
+      true
+
+      iex> AshSurface.Vocabulary.sha512_digest?("sha512:" <> String.duplicate("A", 128))
+      false
+
+      iex> AshSurface.Vocabulary.sha512_digest?("sha512:" <> String.duplicate("0", 128))
+      false
+  """
+  @spec sha512_digest?(term()) :: boolean()
+  def sha512_digest?(@sha512_prefix <> hex = value) do
+    sha512_digest_shape?(value) and hex =~ ~r/\A[0-9a-f]{128}\z/ and
+      hex != String.duplicate("0", 128)
+  end
+
+  def sha512_digest?(_other), do: false
 
   @doc """
   The whole comparable vocabulary as the JSON-shaped map the JS runtime

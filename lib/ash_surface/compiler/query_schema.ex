@@ -49,7 +49,7 @@ defmodule AshSurface.Compiler.QuerySchema do
   @spec render_pagination_schema() :: {:ok, String.t()} | {:error, term()}
   def render_pagination_schema do
     zod =
-      "z.object({limit: z.number().int().positive().max(#{inspect(@max_limit)}), " <>
+      "z.object({limit: z.number().int().positive().max(#{Integer.to_string(@max_limit)}), " <>
         "offset: z.number().int().min(0).optional(), " <>
         "cursor: z.string().optional()}).strict()"
 
@@ -354,7 +354,12 @@ defmodule AshSurface.Compiler.QuerySchema do
       else: :ok
   end
 
-  # A sort field must be a plain ASCII identifier: anything else (dots,
-  # dashes, regex metacharacters, unicode) is refused, never pattern-escaped.
-  defp identifier?(field), do: field =~ ~r/\A[A-Za-z_][A-Za-z0-9_]*\z/
+  # A sort/key field must be a plain ASCII identifier without a `__`
+  # dunder prefix (refusing `__proto__`, etc., alongside dots, dashes,
+  # regex metacharacters, unicode), never emitted or pattern-escaped.
+  defp identifier?(field) when is_binary(field) do
+    not String.starts_with?(field, "__") and field =~ ~r/\A[A-Za-z_][A-Za-z0-9_]*\z/
+  end
+
+  defp identifier?(_), do: false
 end

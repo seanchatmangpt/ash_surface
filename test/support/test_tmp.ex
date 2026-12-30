@@ -23,7 +23,8 @@ defmodule AshSurface.TestTmp do
         try do
           ExUnit.Callbacks.on_exit(fn -> File.rm_rf(dir) end)
         rescue
-          _ -> :ok
+          ArgumentError -> :ok
+          RuntimeError -> :ok
         end
 
         dir

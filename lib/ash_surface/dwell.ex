@@ -17,27 +17,47 @@ defmodule AshSurface.Dwell do
   end
 
   @spec verify(String.t(), binary(), integer(), non_neg_integer()) ::
-          :ok | {:error, :too_fast | :expired | :forged}
-  def verify(token, secret, now_ms, min_dwell_ms) when is_binary(token) do
-    with ["v1", ms, id, sig] <- String.split(token, "."),
-         {issued, ""} <- Integer.parse(ms),
-         body = "v1.#{ms}.#{id}",
-         expected = mac(body, secret),
-         true <- byte_size(expected) == byte_size(sig),
-         true <- :crypto.hash_equals(expected, sig) do
-      age = now_ms - issued
+          :ok | {:error, :too_fast | :expired | :forged | :invalid_args}
+  def verify(token, secret, now_ms, min_dwell_ms)
+      when is_binary(token) and is_binary(secret) and is_integer(now_ms) and
+             is_integer(min_dwell_ms) and min_dwell_ms >= 0 do
+    case String.split(token, ".") do
+      ["v1", ms, id, sig] ->
+        case Integer.parse(ms) do
+          {issued, ""} ->
+            body = "v1.#{ms}.#{id}"
+            expected = mac(body, secret)
 
-      cond do
-        age > @ttl_ms -> {:error, :expired}
-        age < min_dwell_ms -> {:error, :too_fast}
-        true -> :ok
-      end
-    else
-      _ -> {:error, :forged}
+            if byte_size(expected) == byte_size(sig) and :crypto.hash_equals(expected, sig) do
+              age = now_ms - issued
+
+              cond do
+                age > @ttl_ms -> {:error, :expired}
+                age < min_dwell_ms -> {:error, :too_fast}
+                true -> :ok
+              end
+            else
+              {:error, :forged}
+            end
+
+          :error ->
+            {:error, :forged}
+
+          {_issued, _trailing} ->
+            {:error, :forged}
+        end
+
+      parts when is_list(parts) ->
+        {:error, :forged}
     end
   end
 
-  def verify(_, _, _, _), do: {:error, :forged}
+  def verify(token, secret, now_ms, min_dwell_ms)
+      when not is_binary(token) and is_binary(secret) and is_integer(now_ms) and
+             is_integer(min_dwell_ms) and min_dwell_ms >= 0,
+      do: {:error, :forged}
+
+  def verify(_, _, _, _), do: {:error, :invalid_args}
 
   defp mac(body, secret),
     do: :crypto.mac(:hmac, :sha256, secret, body) |> Base.encode16(case: :lower)

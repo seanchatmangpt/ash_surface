@@ -233,3 +233,42 @@ export function durabilityBadge(descriptor, probe) {
     durability_state: state.durability_state,
   });
 }
+
+/**
+ * Required cross-origin isolation headers for OPFS persistence (SEM-UI / BL-029).
+ * @readonly
+ */
+export const REQUIRED_OPFS_ISOLATION_HEADERS = Object.freeze({
+  coop: "same-origin",
+  coep: "require-corp",
+});
+
+/**
+ * Assert cross-origin isolation (`COOP: same-origin`, `COEP: require-corp`,
+ * and `crossOriginIsolated === true`) before enabling OPFS persistence.
+ * Fails closed with `REFUSED_OPAQUE_ORIGIN_PERSISTENCE`.
+ *
+ * @param {object} env
+ * @param {boolean} env.crossOriginIsolated
+ * @param {string} [env.coop]
+ * @param {string} [env.coep]
+ * @returns {{crossOriginIsolated: true, coop: "same-origin", coep: "require-corp"}}
+ */
+export function assertCrossOriginIsolatedForOpfs(env) {
+  if (
+    !env ||
+    env.crossOriginIsolated !== true ||
+    env.coop !== REQUIRED_OPFS_ISOLATION_HEADERS.coop ||
+    env.coep !== REQUIRED_OPFS_ISOLATION_HEADERS.coep
+  ) {
+    throw new DurabilityBadgeError(
+      "REFUSED_OPAQUE_ORIGIN_PERSISTENCE",
+      "OPFS persistence requires crossOriginIsolated === true with COOP: same-origin and COEP: require-corp",
+    );
+  }
+  return Object.freeze({
+    crossOriginIsolated: true,
+    coop: REQUIRED_OPFS_ISOLATION_HEADERS.coop,
+    coep: REQUIRED_OPFS_ISOLATION_HEADERS.coep,
+  });
+}

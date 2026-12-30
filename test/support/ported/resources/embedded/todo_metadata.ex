@@ -26,7 +26,7 @@ defmodule AshSurface.Ported.TodoMetadata do
 
     attribute(:external_reference, :string,
       public?: true,
-      constraints: [match: ~r/^[A-Z]{2}-\d{4}$/]
+      constraints: [match: ~r/^[A-Z]{2}-\d{4}\z/]
     )
 
     # Numeric types

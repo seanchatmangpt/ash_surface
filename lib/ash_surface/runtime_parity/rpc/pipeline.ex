@@ -97,15 +97,17 @@ defmodule AshSurface.RuntimeParity.Rpc.Pipeline do
         ctx = %{scoped: formatter, config: AshSurface.Config.output_field_formatter()}
 
         # Raw client params: normalised ones already had nested keys parsed to atoms.
-        raw = fn name ->
-          Enum.find_value([name, Macro.camelize(name), String.to_atom(name)], fn k ->
+        raw = fn key ->
+          name = Atom.to_string(key)
+
+          Enum.find_value([name, Macro.camelize(name), key], fn k ->
             Map.get(params, k)
           end)
         end
 
-        with :ok <- check_scoped_fields(raw.("fields") || [], resource, ctx),
-             :ok <- check_scoped_filter(raw.("filter"), resource, ctx) do
-          check_scoped_sort(raw.("sort"), resource, ctx)
+        with :ok <- check_scoped_fields(raw.(:fields) || [], resource, ctx),
+             :ok <- check_scoped_filter(raw.(:filter), resource, ctx) do
+          check_scoped_sort(raw.(:sort), resource, ctx)
         end
     end
   end
@@ -139,11 +141,13 @@ defmodule AshSurface.RuntimeParity.Rpc.Pipeline do
 
   defp check_scoped_filter(%{} = filter, resource, ctx) do
     Enum.find_value(filter, :ok, fn {k, v} ->
-      with true <- is_binary(k),
-           {:error, _} = e <- check_scoped_name(k, resource, ctx) do
-        e
+      if is_binary(k) do
+        case check_scoped_name(k, resource, ctx) do
+          {:error, _} = e -> e
+          :ok -> error_or_nil(check_scoped_filter_value(v, resource, ctx))
+        end
       else
-        _ -> error_or_nil(check_scoped_filter_value(v, resource, ctx))
+        error_or_nil(check_scoped_filter_value(v, resource, ctx))
       end
     end)
   end
@@ -235,7 +239,7 @@ defmodule AshSurface.RuntimeParity.Rpc.Pipeline do
         nil
     end
   rescue
-    _ -> nil
+    _err in [ArgumentError, UndefinedFunctionError, FunctionClauseError, KeyError] -> nil
   end
 
   defp embedded_module({:array, t}), do: embedded_module(t)

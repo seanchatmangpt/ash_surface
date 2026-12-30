@@ -95,9 +95,10 @@ defmodule AshSurface.CommandCenter do
     }
 
     state_digest = digest({"ash_surface_command_center/1", canonical})
+    hex = String.trim_leading(state_digest, "sha512:")
 
     %__MODULE__{
-      projection_id: "cc_" <> binary_part(state_digest, 0, 16),
+      projection_id: "cc_" <> binary_part(hex, 0, 16),
       exact_subject: exact_subject,
       state_digest: state_digest,
       observations: observations,
@@ -158,5 +159,5 @@ defmodule AshSurface.CommandCenter do
     |> Base.encode16(case: :lower)
   end
 
-  defp digest(term), do: AshSurface.Digest.deterministic_term_digest(term)
+  defp digest(term), do: AshSurface.Digest.deterministic_term_digest_sha512(term)
 end

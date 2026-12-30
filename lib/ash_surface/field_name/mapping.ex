@@ -68,28 +68,44 @@ defmodule AshSurface.FieldName.Mapping do
     type_names = Keyword.get(opts, :type_names, %{})
 
     with :ok <- FieldName.validate_formatter(Keyword.get(opts, :formatter, :camel_case)),
-         :ok <- verify_mapped(field_names, fields, true),
-         :ok <- verify_mapped(type_names, fields, false) do
+         :ok <- verify_names(field_names, fields),
+         :ok <- verify_mapped(type_names, fields) do
       verify_collisions(fields, opts)
     end
   end
 
   @doc "Verify an `argument_names` / map-constraint names map against `keys`."
   @spec verify_names(names, [atom]) :: :ok | {:error, term}
-  def verify_names(names, keys), do: verify_mapped(names, keys, true)
-
-  defp verify_mapped(names, fields, require_invalid?) do
+  def verify_names(names, keys) do
     names
     |> Enum.sort()
     |> Enum.find_value(:ok, fn {k, v} ->
       cond do
-        k not in fields -> {:error, {:field_not_found, k}}
-        require_invalid? and not Naming.invalid_name?(k) -> {:error, {:field_not_invalid, k}}
-        not is_binary(v) -> {:error, {:replacement_not_string, k, v}}
-        not Naming.identifier?(v) -> {:error, {:replacement_invalid_identifier, k, v}}
-        true -> nil
+        k not in keys -> {:error, {:field_not_found, k}}
+        not Naming.invalid_name?(k) -> {:error, {:field_not_invalid, k}}
+        true -> verify_replacement(k, v)
       end
     end)
+  end
+
+  defp verify_mapped(names, fields) do
+    names
+    |> Enum.sort()
+    |> Enum.find_value(:ok, fn {k, v} ->
+      if k not in fields do
+        {:error, {:field_not_found, k}}
+      else
+        verify_replacement(k, v)
+      end
+    end)
+  end
+
+  defp verify_replacement(k, v) do
+    cond do
+      not is_binary(v) -> {:error, {:replacement_not_string, k, v}}
+      not Naming.identifier?(v) -> {:error, {:replacement_invalid_identifier, k, v}}
+      true -> nil
+    end
   end
 
   defp verify_collisions(fields, opts) do

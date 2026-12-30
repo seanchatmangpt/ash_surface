@@ -109,14 +109,43 @@ defmodule AshSurface.Compiler.Presentation do
          %{
            code: "unknown_widget_presentation",
            detail:
-             "presentation for #{inspect(name)} declares widget #{inspect(widget)}; admitted widgets are " <>
-               inspect(@admitted_widgets)
+             "presentation for #{Atom.to_string(name)} declares widget #{format_widget_value(widget)}; admitted widgets are " <>
+               Enum.join(@admitted_widgets, ", ")
          }
        ]}
     end
   end
 
   defp admit_widget(_name, _overrides), do: :ok
+
+  defp format_widget_value(nil), do: "nil"
+  defp format_widget_value(value) when is_boolean(value), do: Atom.to_string(value)
+  defp format_widget_value(value) when is_atom(value), do: ":" <> Atom.to_string(value)
+
+  defp format_widget_value(value) when is_binary(value) do
+    if String.valid?(value) do
+      value
+      |> truncate_utf8_bytes(64)
+      |> Jason.encode!()
+    else
+      "<non-string value>"
+    end
+  end
+
+  defp format_widget_value(value) when is_integer(value), do: Integer.to_string(value)
+  defp format_widget_value(_value), do: "<non-string value>"
+
+  defp truncate_utf8_bytes(bin, max_bytes) when byte_size(bin) <= max_bytes, do: bin
+
+  defp truncate_utf8_bytes(bin, max_bytes) do
+    slice = binary_part(bin, 0, max_bytes)
+
+    if String.valid?(slice) do
+      slice
+    else
+      truncate_utf8_bytes(bin, max_bytes - 1)
+    end
+  end
 
   # Macro.humanize semantics, vendored: core must not depend on Phoenix
   # (AGENTS.md boundary #7).

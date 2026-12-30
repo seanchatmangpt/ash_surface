@@ -50,6 +50,7 @@ defmodule AshSurface.Compiler.ValidationErrorSchema do
   catch
     {:schema_too_large, bytes, cap} -> {:error, {:schema_too_large, bytes, cap}}
     {:denied_field_name, name} -> {:error, {:denied_field_name, name}}
+    {:invalid_union_member, member} -> {:error, {:invalid_union_member, member}}
   end
 
   @doc "Like `map_error_type/2` but guard-proven: `{:ok, expr} | {:error, {:zod_guard_refused, expr, reason}}`."
@@ -99,9 +100,15 @@ defmodule AshSurface.Compiler.ValidationErrorSchema do
       members when is_list(members) and members != [] ->
         body =
           members
-          |> Enum.map(fn m ->
-            name = to_string(m["name"] || m[:name])
-            {name, go(m["type"] || m[:type] || m, st, path)}
+          |> Enum.map(fn
+            m when is_map(m) ->
+              raw = m["name"] || m[:name]
+              name = if is_nil(raw), do: "", else: to_string(raw)
+              if name == "", do: throw({:invalid_union_member, m})
+              {name, go(m["type"] || m[:type] || m, st, path)}
+
+            m ->
+              throw({:invalid_union_member, m})
           end)
           |> object_body(st)
 
@@ -127,6 +134,7 @@ defmodule AshSurface.Compiler.ValidationErrorSchema do
   defp kind(_type, _st, _path), do: leaf()
 
   defp resource_ref?(%{"fields" => [_ | _]}), do: false
+  defp resource_ref?(%{"fields" => fields}) when is_map(fields) and map_size(fields) > 0, do: false
   defp resource_ref?(%{"kind" => "embedded_resource"}), do: false
   defp resource_ref?(%{"resource?" => false}), do: false
   defp resource_ref?(%{"instance_of" => name}) when is_binary(name), do: true
@@ -214,7 +222,7 @@ defmodule AshSurface.Compiler.ValidationErrorSchema do
         end
 
       formatted = if wire?, do: name, else: ErrorFormatter.format_name(name, st.formatter)
-      if formatted == "__proto__", do: throw({:denied_field_name, "__proto__"})
+      if name == "__proto__" or formatted == "__proto__", do: throw({:denied_field_name, "__proto__"})
       "#{key(formatted)}: #{expr}.optional()"
     end)
   end

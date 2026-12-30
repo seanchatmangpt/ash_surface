@@ -30,6 +30,8 @@ defmodule AshSurface.Intent do
   `created_at` is deliberately excluded from the digest: time is not identity.
   """
 
+  alias AshSurface.CanonicalJSON
+
   @enforce_keys [:surface_action_id, :input, :subject_ref, :created_at, :intent_id]
   defstruct [:surface_action_id, :input, :subject_ref, :created_at, :intent_id]
 
@@ -69,7 +71,7 @@ defmodule AshSurface.Intent do
 
     intent_id =
       [surface_action_id, input, subject_ref]
-      |> Jason.encode!()
+      |> CanonicalJSON.encode()
       |> sha256_hex()
 
     %__MODULE__{

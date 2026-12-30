@@ -80,19 +80,41 @@ defmodule AshSurface.Projector.AodSlab do
   defp tag8(v) when is_integer(v) and v >= 0 and v <= 255, do: v
 
   defp tag8(other),
-    do: raise(ArgumentError, "scalar_tag must be an integer 0..255, got: " <> inspect(other))
+    do: raise(ArgumentError, "scalar_tag must be an integer 0..255, got: " <> type_label(other))
 
   defp u64(v) when is_integer(v) and v >= 0 and v <= 0xFFFFFFFFFFFFFFFF, do: v
 
   defp u64(other),
-    do: raise(ArgumentError, "scalar_u64 must be an integer 0..2^64-1, got: " <> inspect(other))
+    do: raise(ArgumentError, "scalar_u64 must be an integer 0..2^64-1, got: " <> type_label(other))
 
   defp digest32(bin) when is_binary(bin) and byte_size(bin) <= 32, do: pad32(bin)
 
+  defp digest32(other) when is_binary(other) do
+    raise ArgumentError,
+          "raw_scalar_bytes must be a binary of at most 32 bytes, got: binary of #{byte_size(other)} bytes"
+  end
+
   defp digest32(other) do
     raise ArgumentError,
-          "raw_scalar_bytes must be a binary of at most 32 bytes, got: " <> inspect(other)
+          "raw_scalar_bytes must be a binary of at most 32 bytes, got: " <> type_label(other)
   end
+
+  defp type_label(v) when is_nil(v), do: "nil"
+  defp type_label(v) when is_boolean(v), do: "boolean"
+  defp type_label(v) when is_atom(v), do: "atom"
+  defp type_label(v) when is_integer(v), do: "integer"
+  defp type_label(v) when is_float(v), do: "float"
+  defp type_label(v) when is_binary(v), do: "binary"
+  defp type_label(v) when is_bitstring(v), do: "bitstring"
+  defp type_label(v) when is_list(v), do: "list"
+  defp type_label(v) when is_tuple(v), do: "tuple"
+  defp type_label(v) when is_struct(v), do: "struct"
+  defp type_label(v) when is_map(v), do: "map"
+  defp type_label(v) when is_function(v), do: "function"
+  defp type_label(v) when is_pid(v), do: "pid"
+  defp type_label(v) when is_port(v), do: "port"
+  defp type_label(v) when is_reference(v), do: "reference"
+  defp type_label(_other), do: "term"
 
   defp pad32(bin), do: bin <> :binary.copy(<<0>>, 32 - byte_size(bin))
 

@@ -50,7 +50,7 @@ defmodule AshSurface.RuntimeParity.RequestedFields.FieldSelector do
   # The trailing "manifest" argument threaded through this module is a context
   # map carrying the manifest plus entrypoint-level feature flags. Bare module
   # atoms are still accepted at the public boundary.
-  defp to_ctx(%{manifest: _} = ctx), do: ctx
+  defp to_ctx(%{manifest: _} = ctx), do: Map.merge(@default_ctx_flags, ctx)
 
   defp to_ctx(manifest) when is_atom(manifest),
     do: Map.put(@default_ctx_flags, :manifest, manifest)
@@ -441,7 +441,7 @@ defmodule AshSurface.RuntimeParity.RequestedFields.FieldSelector do
         throw({:requires_field_selection, :relationship, internal_name, path})
 
       cat when cat in [:calculation, :aggregate] ->
-        check_load_allowed!(path, internal_name, ctx)
+        enforce_load_restrictions!(path, internal_name, ctx)
         {select, load ++ [internal_name], template ++ [internal_name]}
     end
   end
@@ -529,7 +529,7 @@ defmodule AshSurface.RuntimeParity.RequestedFields.FieldSelector do
            ] ->
         new_load =
           if nested_load != [] do
-            check_load_allowed!(path, internal_name, ctx)
+            enforce_load_restrictions!(path, internal_name, ctx)
             load ++ [{internal_name, nested_load}]
           else
             load
@@ -544,12 +544,12 @@ defmodule AshSurface.RuntimeParity.RequestedFields.FieldSelector do
           throw({:unknown_field, internal_name, resource, path})
         end
 
-        check_load_allowed!(path, internal_name, ctx)
+        enforce_load_restrictions!(path, internal_name, ctx)
         load_spec = build_load_spec(internal_name, nested_select, nested_load)
         {select, load ++ [load_spec], template ++ [{internal_name, nested_template}]}
 
       :calculation ->
-        check_load_allowed!(path, internal_name, ctx)
+        enforce_load_restrictions!(path, internal_name, ctx)
         load_spec = build_load_spec(internal_name, nested_select, nested_load)
         {select, load ++ [load_spec], template ++ [{internal_name, nested_template}]}
 
@@ -559,7 +559,7 @@ defmodule AshSurface.RuntimeParity.RequestedFields.FieldSelector do
         # Ash queries) or a non-resource type (TypedStruct/map where sub-field
         # extraction is handled by the template).
         returns_resource = calculation_returns_resource?(field_type, field_constraints)
-        check_load_allowed!(path, internal_name, ctx)
+        enforce_load_restrictions!(path, internal_name, ctx)
 
         load_spec =
           if returns_resource do
@@ -578,7 +578,7 @@ defmodule AshSurface.RuntimeParity.RequestedFields.FieldSelector do
       :aggregate ->
         # Aggregates don't support nested loads - just load the aggregate itself
         # The template will handle extracting nested fields from the result
-        check_load_allowed!(path, internal_name, ctx)
+        enforce_load_restrictions!(path, internal_name, ctx)
         {select, load ++ [internal_name], template ++ [{internal_name, nested_template}]}
 
       :calculation_with_args ->
@@ -679,7 +679,7 @@ defmodule AshSurface.RuntimeParity.RequestedFields.FieldSelector do
         {internal_name, nested_template}
       end
 
-    check_load_allowed!(path, internal_name, ctx)
+    enforce_load_restrictions!(path, internal_name, ctx)
 
     {select, load ++ [load_spec], template ++ [template_item]}
   end
@@ -814,7 +814,7 @@ defmodule AshSurface.RuntimeParity.RequestedFields.FieldSelector do
       |> Ash.Query.select(nested_select)
       |> Ash.Query.load(nested_load)
 
-    check_load_allowed!(path, internal_name, ctx)
+    enforce_load_restrictions!(path, internal_name, ctx)
 
     {select, load ++ [{internal_name, query}], template ++ [{internal_name, nested_template}]}
   end
@@ -1412,7 +1412,7 @@ defmodule AshSurface.RuntimeParity.RequestedFields.FieldSelector do
       )
 
     if nested_load != [] do
-      check_load_allowed!(path, internal_name, ctx)
+      enforce_load_restrictions!(path, internal_name, ctx)
 
       {load_acc ++ [{internal_name, nested_load}],
        template_acc ++ [{member_name, nested_template}]}
@@ -1681,11 +1681,11 @@ defmodule AshSurface.RuntimeParity.RequestedFields.FieldSelector do
   # Called at every point where this module appends to the Ash load statement:
   # a load can only reach the load statement through one of these calls, so the
   # action's allowed_loads/denied_loads cannot be bypassed by a load shape the
-  # check doesn't know about. `load_restrictions` is absent from the context only
-  # for non-RPC callers (verifiers, typed-query checks), which have no entrypoint
-  # and therefore no restrictions.
-  defp check_load_allowed!(path, internal_name, ctx) do
-    LoadRestrictions.check!(path ++ [internal_name], Map.get(ctx, :load_restrictions, :none))
+  # check doesn't know about. `to_ctx/1` and `process/5` always set
+  # `:load_restrictions` explicitly (defaulting to `:none` for non-RPC callers),
+  # so missing it here fails closed.
+  defp enforce_load_restrictions!(path, internal_name, ctx) do
+    LoadRestrictions.check!(path ++ [internal_name], Map.fetch!(ctx, :load_restrictions))
   end
 
   defp build_load_spec(field_name, nested_select, nested_load) do

@@ -23,6 +23,10 @@ defmodule AshSurface.Compiler.Aria do
     - `"describedby"` — a stable element id for the input's descriptive content,
       derived purely from `action_id` + input name, present only when the input
       carries a description; otherwise `nil`.
+    - `"target_size"` — optional pointer-target dimensions attached only when
+      `presentation` explicitly supplies `:target_size` / `"target_size"`,
+      validated fail-closed against the pointer-target floor (see
+      `validate_target_size/2` and `target_size_floors/0`).
 
   This module emits pure data only. It renders nothing: translating these
   contracts into attributes, elements, or components belongs to projectors
@@ -34,6 +38,9 @@ defmodule AshSurface.Compiler.Aria do
 
   alias Ash.Info.Manifest.Type
   alias AshSurface.Compiler.IR
+
+  @wcag_22_aa_target_min_px 24
+  @house_pointer_target_floor_px 48
 
   @role_table %{
     string: "textbox",
@@ -53,20 +60,18 @@ defmodule AshSurface.Compiler.Aria do
   `presentation` may be the presentation section's output: a map keyed by input
   name (atom or string) whose entries may carry a `"label"`/`:label`. A map with
   an `"inputs"`/`:inputs` key holding that keyed map is also accepted. Any other
-  shape is refused rather than guessed from.
+  shape — including unkeyed structs such as `%IR.Presentation{}` — is refused
+  rather than guessed from.
+
+  `opts` accepts `:floor` (`:house` default or `:wcag_22_aa`), validated eagerly
+  and applied to any `"target_size"` entries via `validate_target_size/2`.
   """
-  @spec build(IR.Schema.t(), map() | nil) :: {:ok, map()} | {:error, term()}
-  def build(%IR.Schema{} = schema, presentation \\ nil) do
+  @spec build(IR.Schema.t(), map() | nil, keyword()) :: {:ok, map()} | {:error, term()}
+  def build(%IR.Schema{} = schema, presentation \\ nil, opts \\ []) do
     with {:ok, action_id} <- action_id(schema.action_id),
-         {:ok, presentation} <- normalize_presentation(presentation) do
-      inputs = List.wrap(schema.inputs)
-
-      aria =
-        Map.new(inputs, fn input ->
-          input = to_input(input)
-          {to_string(input.name), contract(input, action_id, presentation)}
-        end)
-
+         {:ok, _floor_name, _min_px} <- resolve_floor(opts),
+         {:ok, presentation} <- normalize_presentation(presentation),
+         {:ok, aria} <- build_contracts(List.wrap(schema.inputs), action_id, presentation, opts) do
       {:ok, aria}
     end
   end
@@ -74,9 +79,9 @@ defmodule AshSurface.Compiler.Aria do
   @doc """
   Builds the section output and mounts it at `schema.aria`, returning the schema.
   """
-  @spec mount(IR.Schema.t(), map() | nil) :: {:ok, IR.Schema.t()} | {:error, term()}
-  def mount(%IR.Schema{} = schema, presentation \\ nil) do
-    with {:ok, aria} <- build(schema, presentation) do
+  @spec mount(IR.Schema.t(), map() | nil, keyword()) :: {:ok, IR.Schema.t()} | {:error, term()}
+  def mount(%IR.Schema{} = schema, presentation \\ nil, opts \\ []) do
+    with {:ok, aria} <- build(schema, presentation, opts) do
       {:ok, %IR.Schema{schema | aria: aria}}
     end
   end
@@ -109,8 +114,71 @@ defmodule AshSurface.Compiler.Aria do
     "#{slugify(action_id)}-#{slugify(input_name)}-description"
   end
 
-  defp contract(input, action_id, presentation) do
+  @doc """
+  Returns the WCAG 2.2 AA minimum pointer-target size (`24` px) and the house
+  pointer-target floor (`48` px) as deterministic data.
+  """
+  @spec target_size_floors() :: %{String.t() => pos_integer()}
+  def target_size_floors do
     %{
+      "wcag_22_aa_min_px" => @wcag_22_aa_target_min_px,
+      "house_floor_px" => @house_pointer_target_floor_px
+    }
+  end
+
+  @doc """
+  Validates pointer-target dimensions (`width` and `height` in CSS pixels)
+  against `:wcag_22_aa` (`24` px) or `:house` (`48` px, default).
+  """
+  @spec validate_target_size(map(), keyword()) :: {:ok, map()} | {:error, term()}
+  def validate_target_size(size, opts \\ [])
+
+  def validate_target_size(size, opts) when is_map(size) do
+    with {:ok, floor_name, min_px} <- resolve_floor(opts),
+         {:ok, width, height} <- extract_dimensions(size) do
+      meets_wcag_22_aa =
+        width >= @wcag_22_aa_target_min_px and height >= @wcag_22_aa_target_min_px
+
+      meets_house_floor =
+        width >= @house_pointer_target_floor_px and height >= @house_pointer_target_floor_px
+
+      summary = %{
+        "width" => width,
+        "height" => height,
+        "wcag_22_aa_min_px" => @wcag_22_aa_target_min_px,
+        "house_floor_px" => @house_pointer_target_floor_px,
+        "meets_wcag_22_aa" => meets_wcag_22_aa,
+        "meets_house_floor" => meets_house_floor
+      }
+
+      if width >= min_px and height >= min_px do
+        {:ok, summary}
+      else
+        detail =
+          summary
+          |> Map.put("floor", Atom.to_string(floor_name))
+          |> Map.put("required_min_px", min_px)
+
+        {:error, {:target_size_below_floor, detail}}
+      end
+    end
+  end
+
+  def validate_target_size(other, _opts), do: {:error, {:invalid_target_size, other}}
+
+  defp build_contracts(inputs, action_id, presentation, opts) do
+    Enum.reduce_while(inputs, {:ok, %{}}, fn raw_input, {:ok, acc} ->
+      input = to_input(raw_input)
+
+      case contract(input, action_id, presentation, opts) do
+        {:ok, entry} -> {:cont, {:ok, Map.put(acc, to_string(input.name), entry)}}
+        {:error, reason} -> {:halt, {:error, reason}}
+      end
+    end)
+  end
+
+  defp contract(input, action_id, presentation, opts) do
+    base = %{
       "role" => role_for_type(input.type),
       "required" => input.allow_nil? == false,
       "label" => presentation_label(presentation, input.name),
@@ -121,6 +189,23 @@ defmodule AshSurface.Compiler.Aria do
           nil
         end
     }
+
+    case presentation_target_size(presentation, input.name) do
+      :absent ->
+        {:ok, base}
+
+      {:ok, target_size} ->
+        case validate_target_size(target_size, opts) do
+          {:ok, validated} ->
+            {:ok, Map.put(base, "target_size", validated)}
+
+          {:error, {:target_size_below_floor, detail}} ->
+            {:error, {:target_size_below_floor, Map.put(detail, "input", to_string(input.name))}}
+
+          {:error, reason} ->
+            {:error, reason}
+        end
+    end
   end
 
   defp to_input(input) do
@@ -141,11 +226,23 @@ defmodule AshSurface.Compiler.Aria do
 
   defp normalize_presentation(nil), do: {:ok, %{}}
 
-  defp normalize_presentation(presentation) when is_map(presentation) do
-    case Map.get(presentation, :inputs) || Map.get(presentation, "inputs") do
-      nil -> {:ok, normalize_keys(presentation)}
-      inputs when is_map(inputs) -> {:ok, normalize_keys(inputs)}
-      _ -> {:error, {:invalid_presentation, presentation}}
+  defp normalize_presentation(%IR.Presentation{} = presentation),
+    do: {:error, {:invalid_presentation, presentation}}
+
+  defp normalize_presentation(presentation)
+       when is_map(presentation) and not is_struct(presentation) do
+    case fetch_present_key(presentation, :inputs, "inputs") do
+      :error ->
+        {:ok, normalize_keys(presentation)}
+
+      {:ok, nil} ->
+        {:ok, normalize_keys(presentation)}
+
+      {:ok, inputs} when is_map(inputs) and not is_struct(inputs) ->
+        {:ok, normalize_keys(inputs)}
+
+      _ ->
+        {:error, {:invalid_presentation, presentation}}
     end
   end
 
@@ -158,8 +255,8 @@ defmodule AshSurface.Compiler.Aria do
   defp presentation_label(presentation, name) do
     case Map.get(presentation, to_string(name)) do
       entry when is_map(entry) ->
-        case Map.get(entry, :label) || Map.get(entry, "label") do
-          label when is_binary(label) -> label
+        case fetch_present_key(entry, :label, "label") do
+          {:ok, label} when is_binary(label) -> label
           _ -> nil
         end
 
@@ -168,6 +265,52 @@ defmodule AshSurface.Compiler.Aria do
 
       _ ->
         nil
+    end
+  end
+
+  defp presentation_target_size(presentation, name) do
+    case Map.get(presentation, to_string(name)) do
+      entry when is_map(entry) ->
+        case fetch_present_key(entry, :target_size, "target_size") do
+          {:ok, nil} -> :absent
+          {:ok, target_size} -> {:ok, target_size}
+          :error -> :absent
+        end
+
+      _ ->
+        :absent
+    end
+  end
+
+  defp resolve_floor(opts) when is_list(opts) do
+    if Keyword.keyword?(opts) do
+      case Keyword.get(opts, :floor, :house) do
+        :house -> {:ok, :house, @house_pointer_target_floor_px}
+        :wcag_22_aa -> {:ok, :wcag_22_aa, @wcag_22_aa_target_min_px}
+        other -> {:error, {:invalid_target_size_floor, other}}
+      end
+    else
+      {:error, {:invalid_target_size_opts, opts}}
+    end
+  end
+
+  defp resolve_floor(other), do: {:error, {:invalid_target_size_opts, other}}
+
+  defp extract_dimensions(size) do
+    case {fetch_present_key(size, :width, "width"), fetch_present_key(size, :height, "height")} do
+      {{:ok, width}, {:ok, height}}
+      when is_number(width) and width >= 0 and is_number(height) and height >= 0 ->
+        {:ok, width, height}
+
+      _invalid ->
+        {:error, {:invalid_target_size, size}}
+    end
+  end
+
+  defp fetch_present_key(map, atom_key, string_key) do
+    case Map.fetch(map, atom_key) do
+      {:ok, value} -> {:ok, value}
+      :error -> Map.fetch(map, string_key)
     end
   end
 

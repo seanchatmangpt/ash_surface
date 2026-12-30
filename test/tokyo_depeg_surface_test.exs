@@ -200,7 +200,7 @@ defmodule TokyoDepegSurfaceTest do
     assert.ok(entry);
     assert.equal(entry.descriptorKind, "DESCRIPTOR");
     assert.equal(entry.actionType, "read");
-    assert.equal(entry.receiptRequired, false); // honest nil: resource not AshA2A-registered
+    assert.equal(entry.receiptRequired, null); // honest nil: resource not AshA2A-registered
 
     assert.throws(() => dispatchIntent("BurnCycleStatus.read", {}),
       /REFUSED_NOT_DO_BOUNDARY/);

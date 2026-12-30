@@ -2,12 +2,16 @@ import { createHash } from "node:crypto";
 
 const WAI_ARIA_SPEC = "https://www.w3.org/TR/wai-aria/";
 
+export const WCAG_22_AA_MIN_TARGET_PX = 24;
+export const HOUSE_POINTER_TARGET_FLOOR_PX = 48;
+
 /**
  * @typedef {Object} AccessibilityProbe
  * @property {string} id Stable semantic probe identity.
  * @property {string} role WAI-ARIA role name, e.g. `link`, `button`, `searchbox`.
  * @property {string|RegExp} name Accessible name matched through Playwright getByRole.
  * @property {boolean} [exact=true]
+ * @property {number|null} [minTargetPx] Optional per-probe minimum pointer-target size in CSS px.
  */
 
 /**
@@ -28,6 +32,8 @@ const WAI_ARIA_SPEC = "https://www.w3.org/TR/wai-aria/";
  * @param {boolean} [options.headless=true]
  * @param {number} [options.timeout=30000]
  * @param {AccessibilityProbe[]} [options.probes=[]]
+ * @param {number|null} [options.minTargetPx] Optional minimum pointer-target size in CSS px.
+ * @param {"house"|"wcag22_aa"|null} [options.targetFloor] Optional named pointer-target floor (`48` or `24` px).
  * @returns {Promise<Object>} AshSurface ObservationProjection-compatible object.
  */
 export async function observeAccessibility(target, options = {}) {
@@ -67,6 +73,46 @@ export async function observeAccessibility(target, options = {}) {
       const count = await locator.count();
       const first = count > 0 ? locator.first() : null;
       const visible = first ? await first.isVisible() : false;
+      const enforcedMinPx =
+        probe.minTargetPx ??
+        options.minTargetPx ??
+        (options.targetFloor === "house"
+          ? HOUSE_POINTER_TARGET_FLOOR_PX
+          : options.targetFloor === "wcag22_aa"
+            ? WCAG_22_AA_MIN_TARGET_PX
+            : null);
+
+      const rawBox =
+        count === 1 && visible && typeof first.boundingBox === "function"
+          ? await first.boundingBox()
+          : null;
+      const boundingBox = rawBox
+        ? Object.freeze({
+            x: rawBox.x,
+            y: rawBox.y,
+            width: rawBox.width,
+            height: rawBox.height,
+          })
+        : null;
+      const targetSize = boundingBox
+        ? Object.freeze({
+            width: boundingBox.width,
+            height: boundingBox.height,
+            wcag22AaMinPx: WCAG_22_AA_MIN_TARGET_PX,
+            houseFloorPx: HOUSE_POINTER_TARGET_FLOOR_PX,
+            meetsWcag22Aa:
+              boundingBox.width >= WCAG_22_AA_MIN_TARGET_PX &&
+              boundingBox.height >= WCAG_22_AA_MIN_TARGET_PX,
+            meetsHouseFloor:
+              boundingBox.width >= HOUSE_POINTER_TARGET_FLOOR_PX &&
+              boundingBox.height >= HOUSE_POINTER_TARGET_FLOOR_PX,
+            enforcedMinPx,
+            meetsEnforcedFloor:
+              enforcedMinPx == null
+                ? null
+                : boundingBox.width >= enforcedMinPx && boundingBox.height >= enforcedMinPx,
+          })
+        : null;
 
       probeResults.push(
         Object.freeze({
@@ -77,7 +123,9 @@ export async function observeAccessibility(target, options = {}) {
           visible,
           href: first ? await first.getAttribute("href") : null,
           ariaDisabled: first ? await first.getAttribute("aria-disabled") : null,
-          standing: probeStanding(count, visible),
+          boundingBox,
+          targetSize,
+          standing: probeStanding(count, visible, targetSize, enforcedMinPx),
         }),
       );
     }
@@ -129,8 +177,12 @@ function assertProbe(probe) {
   }
 }
 
-function probeStanding(count, visible) {
+function probeStanding(count, visible, targetSize, enforcedMinPx) {
   if (count === 0) return "MISSING";
   if (count > 1) return "AMBIGUOUS";
-  return visible ? "ALIVE" : "BLOCKED";
+  if (!visible) return "BLOCKED";
+  if (enforcedMinPx != null && targetSize && !targetSize.meetsEnforcedFloor) {
+    return "BLOCKED";
+  }
+  return "ALIVE";
 }

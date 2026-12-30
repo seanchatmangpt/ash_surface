@@ -115,34 +115,38 @@ defmodule AshSurface.ParityTests.Inventory do
   def reference_head(ref_root) do
     git = Path.join(ref_root, ".git")
 
-    with {:ok, content} <- File.read(Path.join(git, "HEAD")) do
-      case String.trim(content) do
-        "ref: " <> ref ->
-          case File.read(Path.join(git, ref)) do
-            {:ok, sha} -> String.trim(sha)
-            _ -> packed_ref(git, ref)
-          end
+    case File.read(Path.join(git, "HEAD")) do
+      {:ok, content} ->
+        case String.trim(content) do
+          "ref: " <> ref ->
+            case File.read(Path.join(git, ref)) do
+              {:ok, sha} -> String.trim(sha)
+              {:error, _reason} -> packed_ref(git, ref)
+            end
 
-        sha ->
-          sha
-      end
-    else
-      _ -> nil
+          sha ->
+            sha
+        end
+
+      {:error, _reason} ->
+        nil
     end
   end
 
   defp packed_ref(git, ref) do
-    with {:ok, text} <- File.read(Path.join(git, "packed-refs")) do
-      text
-      |> String.split("\n", trim: true)
-      |> Enum.find_value(fn line ->
-        case String.split(line, " ", parts: 2) do
-          [sha, ^ref] -> sha
-          _ -> nil
-        end
-      end)
-    else
-      _ -> nil
+    case File.read(Path.join(git, "packed-refs")) do
+      {:ok, text} ->
+        text
+        |> String.split("\n", trim: true)
+        |> Enum.find_value(fn line ->
+          case String.split(line, " ", parts: 2) do
+            [sha, ^ref] -> sha
+            _ -> nil
+          end
+        end)
+
+      {:error, _reason} ->
+        nil
     end
   end
 
@@ -186,7 +190,7 @@ defmodule AshSurface.ParityTests.Inventory do
   defp title(t), do: Macro.to_string(t)
 
   @ts_test [
-    ~r/^\s*\/\/\s*Test\s+\d+[a-zA-Z]?\s*[:.\-]\s*(.+?)\s*$/,
+    ~r/^\s*\/\/\s*Test\s+\d+[a-zA-Z]?\s*[:.\-]\s*(.+?)\s*\z/,
     ~r/^\s*export\s+(?:async\s+)?function\s+(\w+)/,
     ~r/\brunTest\(\s*"([^"]+)"/,
     ~r/^\s*(?:it|test)\(\s*["'`]([^"'`]+)/

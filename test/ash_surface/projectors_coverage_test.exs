@@ -84,7 +84,7 @@ defmodule AshSurface.ProjectorsCoverageTest do
     test "a non-map list-form input raises with the offending entry" do
       ir = aria_ir(%{"inputs" => ["title"]})
 
-      assert_raise ArgumentError, ~s(list-form aria inputs must be maps, got "title"), fn ->
+      assert_raise ArgumentError, ~s(list-form aria inputs must be maps, got binary), fn ->
         ARIA.contract(ir)
       end
     end

@@ -205,7 +205,8 @@ defmodule AshSurface.LineageCourtTest do
     second = LineageCourt.verdict(git_dir(s.dir), c)
 
     assert {:admitted, _} = first
-    assert :erlang.term_to_binary(first) == :erlang.term_to_binary(second)
+    assert :erlang.term_to_binary(first, [:deterministic]) ==
+             :erlang.term_to_binary(second, [:deterministic])
   end
 
   test "ADMIT without optional pins: head_tree and merge omitted still judges lineage" do

@@ -182,8 +182,8 @@ defmodule AshSurface.ProjectorHardeningTest do
       assert Enum.map(note_controls, &{&1["action"], &1["consequence_class"]}) ==
                [{"destroy", nil}, {"read", nil}]
 
-      assert Enum.all?(note_controls, &(&1["authority_required"] == false))
-      assert Enum.all?(note_controls, &(&1["receipt_required"] == false))
+      assert Enum.all?(note_controls, &(&1["authority_required"] == nil))
+      assert Enum.all?(note_controls, &(&1["receipt_required"] == nil))
 
       # The AshA2A resource carries its delegated consequence classes.
       crate_classes =
@@ -229,8 +229,8 @@ defmodule AshSurface.ProjectorHardeningTest do
       assert [
                %{
                  "consequence_class" => nil,
-                 "authority_required" => false,
-                 "receipt_required" => false
+                 "authority_required" => nil,
+                 "receipt_required" => nil
                }
              ] = block["actions"]
     end
@@ -248,7 +248,7 @@ defmodule AshSurface.ProjectorHardeningTest do
 
       assert {:ok, view, _} = LiveView.project_ir(ir.(map_form), [])
 
-      assert [%{"name" => "lines", "destination" => "Shop.Line", "cardinality" => "many"}] =
+      assert [%{"name" => "lines", "destination" => "Shop.Line", "cardinality" => nil}] =
                view["resources"]["Shop.Order"]["relationships"]
 
       assert {:ok, view, _} = LiveView.project_ir(ir.(["https://vocab.example/lines"]), [])

@@ -376,11 +376,15 @@ defmodule AshSurface do
   # class — so Elixir never emits a contract the consumer runtime rejects.
   # Dispatch outcomes such as UNKNOWN_AFTER_DISPATCH are not refusals.
   defp validate_action_profiles(actions) do
-    actions
-    |> Enum.sort_by(&elem(&1, 0))
-    |> Enum.find_value(:ok, fn {id, action_profile} ->
-      validate_action_profile(id, action_profile)
-    end)
+    if map_size(actions) == 0 do
+      :ok
+    else
+      actions
+      |> Enum.sort_by(&elem(&1, 0))
+      |> Enum.find_value(:ok, fn {id, action_profile} ->
+        validate_action_profile(id, action_profile)
+      end)
+    end
   end
 
   defp validate_action_profile(id, action_profile) when not is_map(action_profile),
@@ -460,7 +464,7 @@ defmodule AshSurface do
   conformance `surface_contract_digest` vectors. Closes upstream gap D-17(1).
   """
   @spec digest(term()) :: String.t()
-  def digest(value), do: AshSurface.Digest.content_digest(value)
+  def digest(value), do: AshSurface.Digest.content_digest_sha512(value)
 
   defp normalize_data(value)
        when is_binary(value) or is_number(value) or is_boolean(value) or is_nil(value),

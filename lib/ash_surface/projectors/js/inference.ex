@@ -506,8 +506,8 @@ defmodule AshSurface.Projectors.JS.Inference do
   """
   @spec resource_meta(String.t(), [map()]) :: String.t()
   def resource_meta(resource, fields) do
-    unless Regex.match?(~r/\A[A-Za-z_][A-Za-z0-9_]*\z/, resource),
-      do: raise(ArgumentError, "invalid resource identifier: " <> inspect(resource))
+    unless is_binary(resource) and Regex.match?(~r/\A[A-Za-z_][A-Za-z0-9_]*\z/, resource),
+      do: raise(ArgumentError, "invalid resource identifier: " <> type_label(resource))
 
     fields = Enum.sort_by(fields, & &1.name)
     prim = for f <- fields, f.primitive?, do: Jason.encode!(f.name)
@@ -580,10 +580,10 @@ defmodule AshSurface.Projectors.JS.Inference do
     pag_opt? = Map.get(spec, :pagination_optional?, false)
 
     unless kind in [:read, :get, :create, :update, :destroy, :action],
-      do: raise(ArgumentError, "invalid action kind: " <> inspect(kind))
+      do: raise(ArgumentError, "invalid action kind: " <> type_label(kind))
 
     unless pag in [nil, :offset, :keyset, :mixed],
-      do: raise(ArgumentError, "invalid pagination: " <> inspect(pag))
+      do: raise(ArgumentError, "invalid pagination: " <> type_label(pag))
 
     pag = if kind == :read, do: pag, else: nil
 
@@ -638,7 +638,9 @@ defmodule AshSurface.Projectors.JS.Inference do
           "{}"
 
         :get ->
-          if Map.get(spec, :not_found_error?, true), do: elem_t, else: "(" <> elem_t <> ") | null"
+          if Map.get(spec, :not_found_error?, true) != false,
+            do: elem_t,
+            else: "(" <> elem_t <> ") | null"
 
         k when k in [:create, :update] ->
           elem_t
@@ -767,11 +769,11 @@ defmodule AshSurface.Projectors.JS.Inference do
     members =
       [
         "  " <> to_string(n.fields) <> ": " <> name <> "Fields;",
-        if(spec[:args_ts],
-          do: "  " <> to_string(n.args) <> ": " <> to_string(spec[:args_ts]) <> ";"
+        if(is_binary(spec[:args_ts]),
+          do: "  " <> to_string(n.args) <> ": " <> spec[:args_ts] <> ";"
         ),
-        if(spec[:filter_ts],
-          do: "  " <> to_string(n.filter) <> "?: " <> to_string(spec[:filter_ts]) <> ";"
+        if(is_binary(spec[:filter_ts]),
+          do: "  " <> to_string(n.filter) <> "?: " <> spec[:filter_ts] <> ";"
         ),
         case spec[:sort_fields] do
           [_ | _] = fs ->
@@ -794,8 +796,25 @@ defmodule AshSurface.Projectors.JS.Inference do
   defp ident!(v, what) do
     if is_binary(v) and Regex.match?(@ident, v),
       do: v,
-      else: raise(ArgumentError, "invalid " <> what <> ": " <> inspect(v))
+      else: raise(ArgumentError, "invalid " <> what <> ": " <> type_label(v))
   end
+
+  defp type_label(v) when is_nil(v), do: "nil"
+  defp type_label(v) when is_boolean(v), do: "boolean"
+  defp type_label(v) when is_atom(v), do: "atom"
+  defp type_label(v) when is_integer(v), do: "integer"
+  defp type_label(v) when is_float(v), do: "float"
+  defp type_label(v) when is_binary(v), do: "binary"
+  defp type_label(v) when is_bitstring(v), do: "bitstring"
+  defp type_label(v) when is_list(v), do: "list"
+  defp type_label(v) when is_tuple(v), do: "tuple"
+  defp type_label(v) when is_struct(v), do: "struct"
+  defp type_label(v) when is_map(v), do: "map"
+  defp type_label(v) when is_function(v), do: "function"
+  defp type_label(v) when is_pid(v), do: "pid"
+  defp type_label(v) when is_port(v), do: "port"
+  defp type_label(v) when is_reference(v), do: "reference"
+  defp type_label(_other), do: "term"
 
   @doc "Full artifact: header + utility types + one meta type per resource."
   @spec emit([{String.t(), [map()]}]) :: String.t()

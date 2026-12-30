@@ -39,7 +39,16 @@ defmodule AshSurface.Compiler.EmittedKeys do
   identity-key sets.
   """
   @spec check_resource_graph(module | nil) :: :ok | {:error, term}
-  def check_resource_graph(resource), do: walk([resource], MapSet.new())
+  def check_resource_graph(resource) do
+    if resource?(resource) do
+      with :ok <- check_one(resource) do
+        dests = Enum.map(Ash.Resource.Info.public_relationships(resource), & &1.destination)
+        walk(dests, MapSet.new([resource]))
+      end
+    else
+      :ok
+    end
+  end
 
   defp walk([], _seen), do: :ok
 

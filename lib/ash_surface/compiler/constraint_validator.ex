@@ -311,13 +311,23 @@ defmodule AshSurface.Compiler.ConstraintValidator do
   end
 
   defp get(map, key) when is_map(map) do
-    case Map.get(map, key) do
-      nil -> Map.get(map, String.to_atom(key))
-      v -> v
+    case Map.fetch(map, key) do
+      {:ok, v} -> v
+      :error when is_binary(key) -> fetch_existing_atom(map, key)
+      :error -> nil
     end
   end
 
   defp get(_, _), do: nil
+
+  defp fetch_existing_atom(map, key) do
+    case Map.fetch(map, String.to_existing_atom(key)) do
+      {:ok, v} -> v
+      :error -> nil
+    end
+  rescue
+    ArgumentError -> nil
+  end
 
   defp type(p), do: issue("invalid_type", p, "Invalid input")
   defp issue(code, path, message), do: %{code: code, path: path, message: message}

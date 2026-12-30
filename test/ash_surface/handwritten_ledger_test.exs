@@ -31,7 +31,7 @@ defmodule AshSurface.HandwrittenLedgerTest do
   @successor_owner "ash-extension-pack (ggen-marketplace)"
   @dead_owner "ash-extension-core"
   @tripwire "test/ash_surface/handwritten_ledger_test.exs"
-  @date_format ~r/^\d{4}-\d{2}-\d{2}$/
+  @date_format ~r/^\d{4}-\d{2}-\d{2}\z/
 
   # chicago-runtime-ledger-037: the shipped JS runtime is hand-maintained pack
   # source; its admitted row must name the JS runtime template family as the

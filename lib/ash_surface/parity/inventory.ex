@@ -70,19 +70,21 @@ defmodule AshSurface.Parity.Inventory do
   def reference_head(ref_root) do
     head = Path.join([ref_root, ".git", "HEAD"])
 
-    with {:ok, content} <- File.read(head) do
-      case String.trim(content) do
-        "ref: " <> ref ->
-          case File.read(Path.join([ref_root, ".git", ref])) do
-            {:ok, sha} -> String.trim(sha)
-            _ -> nil
-          end
+    case File.read(head) do
+      {:ok, content} ->
+        case String.trim(content) do
+          "ref: " <> ref ->
+            case File.read(Path.join([ref_root, ".git", ref])) do
+              {:ok, sha} -> String.trim(sha)
+              {:error, _reason} -> nil
+            end
 
-        sha ->
-          sha
-      end
-    else
-      _ -> nil
+          sha ->
+            sha
+        end
+
+      {:error, _reason} ->
+        nil
     end
   end
 

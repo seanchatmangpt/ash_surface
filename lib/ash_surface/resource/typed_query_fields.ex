@@ -15,21 +15,26 @@ defmodule AshSurface.Resource.TypedQueryFields do
   @type refusal :: %{code: String.t(), detail: String.t()}
 
   @spec verify(module(), term()) :: [refusal()]
-  def verify(resource, fields), do: check(resource, fields, [], [])
-
-  defp check(_resource, fields, path, _seen) when not is_list(fields) do
+  def verify(_resource, fields) when not is_list(fields) do
     [
       refusal(
         "typed_query_invalid_fields",
-        "fields at #{inspect(path)} must be a list, got #{inspect(fields)}"
+        "fields at [] must be a list, got #{inspect(fields)}"
       )
     ]
   end
 
-  defp check(resource, fields, path, _seen) do
-    duplicates = duplicates(fields, path)
+  def verify(_resource, []), do: []
 
-    duplicates ++ Enum.flat_map(fields, &check_field(resource, &1, path))
+  def verify(resource, fields), do: check(resource, fields, [])
+
+  defp check(resource, fields, path) do
+    if fields == [] do
+      []
+    else
+      duplicates = duplicates(fields, path)
+      duplicates ++ Enum.flat_map(fields, &check_field(resource, &1, path))
+    end
   end
 
   defp field_name(name) when is_atom(name), do: name
@@ -74,7 +79,7 @@ defmodule AshSurface.Resource.TypedQueryFields do
       {:relationship, rel} ->
         case selection do
           {:nested, nested} when is_list(nested) and nested != [] ->
-            check(rel.destination, nested, full, [])
+            check(rel.destination, nested, full)
 
           _ ->
             [
@@ -145,7 +150,7 @@ defmodule AshSurface.Resource.TypedQueryFields do
   end
 
   defp check_kind({:resource, resource}, nested, full) when is_list(nested),
-    do: check(resource, nested, full, [])
+    do: check(resource, nested, full)
 
   defp check_kind({:resource, _}, nested, full),
     do: check_kind({:fields, []}, nested, full)

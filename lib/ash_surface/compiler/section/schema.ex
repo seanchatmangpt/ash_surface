@@ -82,8 +82,15 @@ defmodule AshSurface.Compiler.Section.Schema do
 
     base
     |> Map.put("name", wire_input_name(action, Map.fetch!(input, :name)))
-    |> Map.put("allow_nil?", !!Map.get(input, :allow_nil))
+    |> Map.put("allow_nil?", allow_nil_fact(input))
     |> then(&if(omittable?(input), do: Map.put(&1, "optional", true), else: &1))
+  end
+
+  defp allow_nil_fact(input) do
+    case Map.get(input, :allow_nil) do
+      bool when is_boolean(bool) -> bool
+      _ -> nil
+    end
   end
 
   # Client spelling of an input key (`argument_names`, `field_names`, else the output formatter).

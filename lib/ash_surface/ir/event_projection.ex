@@ -45,21 +45,17 @@ defmodule AshSurface.IR.EventProjection do
     * `{:error, refusal}` with `standing: :REFUSED_INVALID_SUBJECT` when no
       `subject_ref` can be resolved from any of the three sources above;
     * `{:error, refusal}` with `standing: :REFUSED_RECEIPT_DIGEST_MISMATCH`
-      (chicago-replay-state-028) when the receipt carries a runtime-minted
-      `receiptHash` (64 bytes, the exact byte length of the sha256 hex the
-      consumer runtime mints) that does NOT bind the canonical re-encoding of
-      its covered sections (`actionId`, `input`, `consequence`,
+      (chicago-replay-state-028) when the receipt fails the unconditional
+      fail-closed digest check in `bind_receipt_digest/1`: both `receiptHash`
+      and `receiptRef` are `nil` (reason `:missing_receipt_digest`), or any
+      non-nil value in either slot does not equal the canonical sha256 hex
+      re-encoding of its covered sections (`actionId`, `input`, `consequence`,
       `dispatchState`, `selectedTransport`, `timestamp` — the same section
-      set the JS runtime hashes in `test/js/consumer_e2e_runner.mjs`). A
-      receipt whose own binding evidence contradicts its content never
-      reaches the observation stream. A carried value outside that byte
-      shape (or no digest at all) is an opaque `receipt_ref`, carried
-      verbatim as before: git SHAs, dashless UUIDs, long IRIs and domain ids
-      are legitimate references, not digest claims. Every slot that can
-      become the event's `receipt_ref` (`receiptHash` and `receiptRef`) is
-      bound, so a digest moved from one slot to the other is still checked.
-      Digests are lowercase hex (the shape the runtime mints); an uppercase
-      64-byte value fails to bind and refuses (fail closed).
+      set the JS runtime hashes in `test/js/consumer_e2e_runner.mjs`, reason
+      `{:receipt_digest_mismatch, value, actual}`). Every slot that can become
+      the event's `receipt_ref` (`receiptHash` and `receiptRef`) is checked
+      unconditionally, so absent digests and non-matching values alike
+      refuse fail-closed instead of reaching the observation stream.
     * a non-map IR action or non-map `semantic` section refuses with
       `standing: :REFUSED_INVALID_SUBJECT` and reason
       `{:malformed_ir_action, value}` / `{:malformed_ir_semantic, value}`.
@@ -76,7 +72,6 @@ defmodule AshSurface.IR.EventProjection do
   alias AshSurface.CanonicalJSON
   alias AshSurface.Event
   alias AshSurface.Telemetry
-  alias AshSurface.Vocabulary
 
   @typedoc "Local declaration of the canonical IR action shape (see moduledoc)."
   @type ir_action :: %{
@@ -108,16 +103,18 @@ defmodule AshSurface.IR.EventProjection do
   Back-projects a consequence receipt into an OBSERVE-only `AshSurface.Event`.
 
   The receipt sections are reused verbatim per the existing Event law:
-  `consequence` becomes the payload, `receiptHash` the `receipt_ref`,
-  `timestamp` the `occurred_at`, and `sequence` (when the receipt carries
-  one) is carried verbatim instead of being invented here.
+  `consequence` becomes the payload, `receiptHash` (or `receiptRef`) the
+  `receipt_ref`, `timestamp` the `occurred_at`, and `sequence` (when the
+  receipt carries one) is carried verbatim instead of being invented here.
 
   Returns `{:ok, event}`, or `{:error, refusal}` when the receipt carries no
   resolvable subject (`:REFUSED_INVALID_SUBJECT`), no parseable timestamp
-  (`:REFUSED_MISSING_TIMESTAMP`), or a runtime-minted `receiptHash` that does
-  not bind its covered sections (`:REFUSED_RECEIPT_DIGEST_MISMATCH`) — a
-  receipt missing identity or time does not replay to identical bytes, and a
-  receipt contradicting its own digest is never projected as an observation.
+  (`:REFUSED_MISSING_TIMESTAMP`), or fails `bind_receipt_digest/1`
+  (`:REFUSED_RECEIPT_DIGEST_MISMATCH`, with `:missing_receipt_digest` when both
+  `receiptHash` and `receiptRef` are `nil`, or
+  `{:receipt_digest_mismatch, value, actual}` when any present slot does not
+  match the canonical digest of its covered sections) — a receipt missing
+  identity, time, or a matching digest is never projected as an observation.
   """
   @spec from_receipt(receipt(), ir_action() | nil) :: {:ok, Event.t()} | {:error, refusal()}
   def from_receipt(receipt, ir_action \\ nil) when is_map(receipt) do
@@ -140,7 +137,11 @@ defmodule AshSurface.IR.EventProjection do
          subject,
          sequence(receipt),
          @event_type,
-         payload: fetch(receipt, [:consequence, "consequence"]) || %{},
+         payload:
+           case fetch(receipt, [:consequence, "consequence"]) do
+             nil -> %{}
+             consequence -> consequence
+           end,
          receipt_ref: fetch(receipt, [:receipt_hash, "receiptHash", :receipt_ref, "receiptRef"]),
          occurred_at: occurred
        )}
@@ -227,37 +228,30 @@ defmodule AshSurface.IR.EventProjection do
     }
   end
 
-  ## Receipt-digest binding (chicago-replay-state-028): a receipt that claims
-  ## the runtime-minted digest shape (64 bytes — the exact byte length of the
-  ## sha256 hex the consumer runtime emits for `receiptHash`) must BIND the
-  ## canonical re-encoding of its covered sections, or it is refused typed.
+  ## Receipt-digest binding (chicago-replay-state-028): unconditional fail-closed
+  ## check across every slot that can become the event's `receipt_ref`
+  ## (`receiptHash` and `receiptRef`).
   ##
-  ## Boundary-hardening: the check covers EVERY slot that can become the
-  ## event's `receipt_ref` (`receiptHash` and `receiptRef`), so a digest moved
-  ## from one slot to the other is still bound. Only the exact 64-byte shape
-  ## is a digest claim; any other value (absent, or a reference such as a git
-  ## SHA, UUID, IRI or domain id) is carried verbatim as the `receipt_ref`.
+  ## When both slots are `nil`, the receipt refuses with `:missing_receipt_digest`.
+  ## Otherwise, every non-nil value must equal `CanonicalJSON.sha256_hex(digest_payload(receipt))`
+  ## or it refuses with `{:receipt_digest_mismatch, value, actual}`.
 
   defp bind_receipt_digest(receipt) do
-    [[:receipt_hash, "receiptHash"], [:receipt_ref, "receiptRef"]]
-    |> Enum.map(&fetch(receipt, &1))
-    |> Enum.reduce_while(:ok, fn value, :ok ->
-      case bind_digest_slot(receipt, value) do
-        :ok -> {:cont, :ok}
-        refusal -> {:halt, refusal}
-      end
-    end)
-  end
+    actual = CanonicalJSON.sha256_hex(digest_payload(receipt))
 
-  defp bind_digest_slot(receipt, hash) do
-    if Vocabulary.digest_shape?(hash) do
-      actual = CanonicalJSON.sha256_hex(digest_payload(receipt))
+    slots = [
+      fetch(receipt, [:receipt_hash, "receiptHash"]),
+      fetch(receipt, [:receipt_ref, "receiptRef"])
+    ]
 
-      if actual == hash,
-        do: :ok,
-        else: digest_refusal({:receipt_digest_mismatch, hash, actual})
-    else
-      :ok
+    case Enum.reject(slots, &is_nil/1) do
+      [] ->
+        digest_refusal(:missing_receipt_digest)
+
+      values ->
+        Enum.find_value(values, :ok, fn value ->
+          if value != actual, do: digest_refusal({:receipt_digest_mismatch, value, actual})
+        end)
     end
   end
 

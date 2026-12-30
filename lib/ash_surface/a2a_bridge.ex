@@ -31,17 +31,23 @@ defmodule AshSurface.A2ABridge do
   Zero changes to any existing export: this is a new, leaf module.
   """
 
-  @typedoc "Agent-card fragment opts (all optional)."
+  @typedoc "Agent-card fragment opts (`:url` is required)."
   @type opts :: [
           name: String.t(),
           description: String.t(),
           url: String.t(),
+          allow_insecure_http?: boolean(),
           version: String.t()
         ]
 
   @doc """
   Projects one resource's MX/agent surface state (its compiled `AshA2A`
   capability index) into a real `%A2A.AgentCard{}` fragment.
+
+  Requires an explicit `:url` option (a non-empty `https://` URL string).
+  Non-`https://` URLs are rejected with `ArgumentError` unless
+  `allow_insecure_http?: true` is explicitly passed (allowing `http://`).
+  Omitting `:url` or passing an empty/non-binary `:url` raises `ArgumentError`.
 
   Returns the same card `AshA2A.Info.agent_card/2` builds — derived from the
   resource's public Ash actions, sorted by canonical capability id — stamped
@@ -54,6 +60,8 @@ defmodule AshSurface.A2ABridge do
   @spec agent_card_fragment(module(), opts()) ::
           {:ok, A2A.AgentCard.t()} | {:error, :not_compiled}
   def agent_card_fragment(resource_or_domain, opts \\ []) when is_atom(resource_or_domain) do
+    url = validate_url!(opts)
+
     case AshA2A.Info.capability_index_result(resource_or_domain) do
       {:ok, _index} ->
         card =
@@ -71,7 +79,7 @@ defmodule AshSurface.A2ABridge do
                   "authority; consequential DO is reachable only through a " <>
                   "receipted admission boundary."
               ),
-            url: Keyword.get(opts, :url, "http://localhost:4000"),
+            url: url,
             version: Keyword.get(opts, :version, AshSurface.schema_version())
           )
 
@@ -79,6 +87,52 @@ defmodule AshSurface.A2ABridge do
 
       {:error, _reason} = error ->
         error
+    end
+  end
+
+  defp validate_url!(opts) do
+    unless Keyword.keyword?(opts) do
+      raise ArgumentError, "opts must be a keyword list, got: #{inspect(opts)}"
+    end
+
+    url =
+      case Keyword.fetch(opts, :url) do
+        {:ok, value} when is_binary(value) ->
+          if String.trim(value) == "" do
+            raise ArgumentError, ":url must be a non-empty binary string"
+          end
+
+          value
+
+        {:ok, other} ->
+          raise ArgumentError, ":url must be a non-empty binary string, got: #{inspect(other)}"
+
+        :error ->
+          raise ArgumentError, ":url is required for AshSurface.A2ABridge.agent_card_fragment/2"
+      end
+
+    allow_insecure_http? = Keyword.get(opts, :allow_insecure_http?, false) === true
+
+    cond do
+      String.starts_with?(url, "https://") ->
+        validate_url_host!(url)
+
+      allow_insecure_http? and String.starts_with?(url, "http://") ->
+        validate_url_host!(url)
+
+      true ->
+        raise ArgumentError,
+              ":url must use https:// (got: #{inspect(url)}; pass allow_insecure_http?: true to allow http://)"
+    end
+  end
+
+  defp validate_url_host!(url) do
+    case URI.parse(url) do
+      %URI{host: host} when is_binary(host) and host != "" ->
+        url
+
+      _ ->
+        raise ArgumentError, ":url must include a valid host, got: #{inspect(url)}"
     end
   end
 

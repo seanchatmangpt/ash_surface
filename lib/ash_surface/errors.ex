@@ -149,7 +149,25 @@ defmodule AshSurface.Errors do
       "Error formatting failed. Error ID: #{uuid} Failure: #{reason} Original: #{inspect(original)}"
     )
 
-    uuid |> generic([]) |> serialize() |> ErrorFormatter.format(formatter)
+    fallback = uuid |> generic([]) |> serialize()
+
+    try do
+      ErrorFormatter.format(fallback, formatter)
+    rescue
+      e ->
+        Logger.error(
+          "Fallback error formatting failed. Error ID: #{uuid} Failure: class=#{inspect(e.__struct__)}"
+        )
+
+        fallback
+    catch
+      kind, _reason ->
+        Logger.error(
+          "Fallback error formatting failed. Error ID: #{uuid} Failure: #{kind}"
+        )
+
+        fallback
+    end
   end
 
   defp with_config_defaults(opts) do
@@ -230,8 +248,8 @@ defmodule AshSurface.Errors do
     domain = Keyword.get(opts, :domain)
 
     handlers = [
-      Keyword.get(opts, :resource_handler) || exported(resource),
-      Keyword.get(opts, :domain_handler) || exported(domain),
+      resolve_handler(opts, :resource_handler, resource),
+      resolve_handler(opts, :domain_handler, domain),
       Keyword.get(opts, :default_handler)
     ]
 
@@ -251,6 +269,14 @@ defmodule AshSurface.Errors do
     end
   end
 
+  defp resolve_handler(opts, key, mod) do
+    case Keyword.fetch(opts, key) do
+      {:ok, disabled} when disabled in [false, nil] -> nil
+      {:ok, handler} -> handler
+      :error -> exported(mod)
+    end
+  end
+
   defp exported(mod) when is_atom(mod) and not is_nil(mod) do
     Code.ensure_loaded(mod)
     if function_exported?(mod, :handle_surface_error, 2), do: {mod, :handle_surface_error, []}
@@ -260,14 +286,14 @@ defmodule AshSurface.Errors do
 
   defp transform(error, show_raised?, show_policy?) do
     cond do
-      match?(%Ash.Error.Unknown.UnknownError{}, error) and show_raised? ->
+      match?(%Ash.Error.Unknown.UnknownError{}, error) and show_raised? === true ->
         exposed(error)
 
       is_struct(error) and Map.has_key?(table(), error.__struct__) and
           not match?(%Ash.Error.Unknown.UnknownError{}, error) ->
         known(error, show_policy?)
 
-      is_exception(error) and show_raised? ->
+      is_exception(error) and show_raised? === true ->
         exposed(error)
 
       true ->
@@ -359,19 +385,20 @@ defmodule AshSurface.Errors do
       |> Enum.reject(fn {_, v} -> is_nil(v) end)
       |> Map.new(fn {k, v} -> {k, scrub(v)} end)
 
-    {message, vars} =
+    {message, vars, fields, path} =
       case error do
-        %Ash.Error.Forbidden.Policy{} when show_policy? ->
-          {Ash.Error.Forbidden.Policy.report(error, help_text?: false), vars}
+        %Ash.Error.Forbidden.Policy{} when show_policy? === true ->
+          {Ash.Error.Forbidden.Policy.report(error, help_text?: false), vars, field_list(error),
+           path_of(error)}
 
         %Ash.Error.Forbidden.Policy{} ->
-          {"forbidden", %{}}
+          {"forbidden", %{}, [], []}
 
         %mod{message: bare} when is_binary(bare) and mod in @bare_message_types ->
-          {bare, Map.merge(error_vars(error), vars)}
+          {bare, Map.merge(error_vars(error), vars), field_list(error), path_of(error)}
 
         _ ->
-          {Exception.message(error), vars}
+          {Exception.message(error), vars, field_list(error), path_of(error)}
       end
 
     %{
@@ -379,8 +406,8 @@ defmodule AshSurface.Errors do
       short_message: short,
       type: type,
       vars: vars,
-      fields: field_list(error),
-      path: path_of(error)
+      fields: fields,
+      path: path
     }
   end
 
@@ -422,7 +449,7 @@ defmodule AshSurface.Errors do
   defp key(k) when is_binary(k), do: k
   defp key(k) when is_atom(k), do: Atom.to_string(k)
   defp key(k) when is_number(k), do: to_string(k)
-  defp key(k), do: inspect(k)
+  defp key(_k), do: "_non_string_key"
 
   defp serialize(v) when is_nil(v) or is_binary(v) or is_number(v) or is_boolean(v), do: v
   defp serialize(v) when is_atom(v), do: Atom.to_string(v)
@@ -433,7 +460,7 @@ defmodule AshSurface.Errors do
   defp serialize(%NaiveDateTime{} = v), do: NaiveDateTime.to_iso8601(v)
   defp serialize(%Decimal{} = v), do: Decimal.to_string(v, :normal)
   defp serialize(%Ash.CiString{} = v), do: Ash.CiString.value(v)
-  defp serialize(%module{}), do: "##{inspect(module)}<>"
+  defp serialize(%_module{}), do: "#Struct<>"
 
   defp serialize(v) when is_list(v) do
     cond do

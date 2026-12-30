@@ -81,7 +81,7 @@ defmodule AshSurface.MockDisciplineTest do
         stderr_to_stdout: true
       )
 
-    assert exit_grep in [0, 1], "grep errored (exit #{exit_grep}): #{out}"
+    assert exit_grep == 0, "grep failed to match disclosure files (exit #{exit_grep}): #{out}"
 
     hits =
       out

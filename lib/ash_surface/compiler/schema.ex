@@ -132,7 +132,10 @@ defmodule AshSurface.Compiler.Schema do
 
   defp validate_arguments(id, args) when is_list(args) do
     if Enum.all?(args, &valid_argument?/1) do
-      :ok
+      case Enum.find(args, fn %{"name" => name} -> String.starts_with?(name, "__") end) do
+        %{"name" => name} -> {:error, {:denied_field_name, name}}
+        nil -> :ok
+      end
     else
       {:error, {:argument_without_name, id}}
     end
@@ -230,7 +233,7 @@ defmodule AshSurface.Compiler.Schema do
           %{
             "name" => arg["name"],
             "label" => humanize(arg["name"]),
-            "required" => arg["allow_nil?"] != true
+            "required" => arg["allow_nil?"] == false
           }
         end)
     }
@@ -247,12 +250,18 @@ defmodule AshSurface.Compiler.Schema do
   # JS identifier, so it is emitted as a quoted object key — the ZodGuard
   # admits `key := name | string`.
   defp zod_key(name) do
-    if Regex.match?(~r/\A[A-Za-z_$][A-Za-z0-9_$]*\z/, name),
+    if Regex.match?(~r/\A[A-Za-z_$][A-Za-z0-9_$]*\z/, name) and
+         not String.starts_with?(name, "__"),
       do: name,
       else: Jason.encode!(name)
   end
 
   defp sanitize_identifier(id) do
-    String.replace(id, ~r/[^a-zA-Z0-9_]/, "_")
+    sanitized = String.replace(id, ~r/[^a-zA-Z0-9_]/, "_")
+
+    case sanitized do
+      <<c, _::binary>> when c in ?0..?9 -> "_" <> sanitized
+      _ -> sanitized
+    end
   end
 end

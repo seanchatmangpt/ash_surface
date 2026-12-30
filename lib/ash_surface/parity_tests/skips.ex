@@ -29,7 +29,7 @@ defmodule AshSurface.ParityTests.Skips do
 
   @doc "Tag names excluded by `ExUnit.start/configure(exclude: ...)` in the given test_helper path."
   def excluded_tags(helper_path) do
-    for {k, _} <- ExcludeSpec.read_file(helper_path).exclude, do: String.to_atom(k)
+    for {k, _} <- ExcludeSpec.read_file(helper_path).exclude, do: String.to_existing_atom(k)
   end
 
   # One kernel: tags, nesting, pending and dynamic tests come from `TestIndex`; filters

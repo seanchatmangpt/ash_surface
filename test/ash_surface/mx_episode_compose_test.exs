@@ -69,7 +69,9 @@ defmodule AshSurface.MXEpisodeComposeTest do
       subject_repo: @repo,
       subject_head: @head,
       consequence_id: @consequence_id,
-      episode_id: @episode_id
+      episode_id: @episode_id,
+      resulting_standing: "ALIVE",
+      cost_score: 1.0
     }
 
     %{loop: loop}
@@ -243,7 +245,7 @@ defmodule AshSurface.MXEpisodeComposeTest do
       "consequence" => %{"id" => @consequence_id, "status" => "completed"}
     }
 
-    :crypto.hash(:sha256, canonical_json(payload)) |> Base.encode16(case: :lower)
+    "sha512:" <> (:crypto.hash(:sha512, canonical_json(payload)) |> Base.encode16(case: :lower))
   end
 
   defp canonical_json(val) when is_map(val) do

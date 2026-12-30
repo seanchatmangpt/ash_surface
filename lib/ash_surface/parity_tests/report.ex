@@ -28,6 +28,13 @@ defmodule AshSurface.ParityTests.Report do
   alias AshSurface.ParityTests.{Inventory, Skips}
 
   @dispositions ~w(ported adapted skipped_gap non_goal unaccounted)
+  @disposition_atoms %{
+    "ported" => :ported,
+    "adapted" => :adapted,
+    "skipped_gap" => :skipped_gap,
+    "non_goal" => :non_goal,
+    "unaccounted" => :unaccounted
+  }
   @statuses [:ported, :adapted, :skipped_gap, :non_goal, :unaccounted, :broken]
   @shallow_re ~r/\bnode\b|\bzod\b|fragment_runner|System\.cmd|ZodType|Inference\.emit|Projectors?\.JS|Projectors?\.Js|Renderer|\.render\(/i
 
@@ -69,11 +76,16 @@ defmodule AshSurface.ParityTests.Report do
   defp collapse(s), do: s |> String.split() |> Enum.join(" ")
 
   defp capability_ids(root) do
-    with {:ok, t} <- File.read(Path.join(root, "parity/capabilities.json")),
-         {:ok, %{"capabilities" => caps}} <- Jason.decode(t) do
-      MapSet.new(caps, & &1["id"])
-    else
-      _ -> nil
+    case File.read(Path.join(root, "parity/capabilities.json")) do
+      {:ok, t} ->
+        case Jason.decode(t) do
+          {:ok, %{"capabilities" => caps}} -> MapSet.new(caps, & &1["id"])
+          {:ok, _other} -> nil
+          {:error, %Jason.DecodeError{}} -> nil
+        end
+
+      {:error, _reason} ->
+        nil
     end
   end
 
@@ -141,7 +153,7 @@ defmodule AshSurface.ParityTests.Report do
 
           true ->
             {problems, shallow} = check(disp, row, f, ctx)
-            status = if problems == [], do: String.to_atom(disp), else: :broken
+            status = if problems == [], do: Map.fetch!(@disposition_atoms, disp), else: :broken
 
             Map.merge(base, %{
               status: status,

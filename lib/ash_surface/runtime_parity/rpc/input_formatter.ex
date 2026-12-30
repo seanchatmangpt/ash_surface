@@ -206,16 +206,22 @@ defmodule AshSurface.RuntimeParity.Rpc.InputFormatter do
   defp format_value(value, nil, _formatter, _resource_lookups), do: value
 
   defp cast_map_to_struct(map, struct_module) when is_map(map) and is_atom(struct_module) do
-    with {:ok, casted} <-
-           Ash.Type.cast_input(Ash.Type.Struct, map, instance_of: struct_module),
-         {:ok, constrained} <-
-           Ash.Type.apply_constraints(Ash.Type.Struct, casted, instance_of: struct_module) do
-      constrained
-    else
-      # Leave the map for Ash to cast during action input, which reports the
-      # failure as a proper argument error naming the input. Throwing the raw
-      # cast error here would bypass that and leak internal error terms.
-      _ -> map
+    # Leave the map for Ash to cast during action input, which reports the
+    # failure as a proper argument error naming the input. Throwing the raw
+    # cast error here would bypass that and leak internal error terms.
+    case Ash.Type.cast_input(Ash.Type.Struct, map, instance_of: struct_module) do
+      {:ok, casted} ->
+        case Ash.Type.apply_constraints(Ash.Type.Struct, casted, instance_of: struct_module) do
+          {:ok, constrained} -> constrained
+          {:error, _reason} -> map
+          :error -> map
+        end
+
+      {:error, _reason} ->
+        map
+
+      :error ->
+        map
     end
   end
 

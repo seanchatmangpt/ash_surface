@@ -321,8 +321,8 @@ defmodule AshSurface.Projectors.LiveViewTest do
       assert view_a == view_b
       assert view_a["digest"] == view_b["digest"]
 
-      # Content-addressed: 64-char lowercase hex digest.
-      assert view_a["digest"] =~ ~r/^[0-9a-f]{64}$/
+      # Content-addressed: ABI v2 sha512:-prefixed 128-char lowercase hex digest.
+      assert view_a["digest"] =~ ~r/^sha512:[0-9a-f]{128}$/
     end
 
     test "a single IR projects a single-resource view" do

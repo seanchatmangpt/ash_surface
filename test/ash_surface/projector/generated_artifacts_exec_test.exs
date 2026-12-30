@@ -373,7 +373,7 @@ defmodule AshSurface.Projector.GeneratedArtifactsExecTest do
       }
 
       # Hash minted by the Elixir owner of the canonical-bytes law, outside the JS module.
-      receipt = Map.put(content, "receiptHash", CanonicalJSON.sha256_hex(content))
+      receipt = Map.put(content, "receiptHash", CanonicalJSON.sha512_digest(content))
 
       assert %{
                "receipt" => "GENERATED_EXPO_RECEIPTS_PASS",
@@ -572,7 +572,7 @@ defmodule AshSurface.Projector.GeneratedArtifactsExecTest do
       "timestamp" => "t"
     }
 
-    receipt = Map.put(content, "receiptHash", CanonicalJSON.sha256_hex(content))
+    receipt = Map.put(content, "receiptHash", CanonicalJSON.sha512_digest(content))
 
     node_cmd([
       "test/js/generated_expo_receipts_runner.mjs",

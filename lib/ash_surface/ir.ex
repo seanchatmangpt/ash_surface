@@ -375,7 +375,7 @@ defmodule AshSurface.IR.Node do
   @enforce_keys [:idx, :parent_idx, :kind_opcode]
   defstruct idx: 0,
             parent_idx: -1,
-            kind_opcode: 0,
+            kind_opcode: 1,
             aria_opcode: 0,
             style_bitpack: 0,
             dwell_floor_ms: 0,
@@ -413,7 +413,7 @@ defmodule AshSurface.IR.Tree do
 
   @spec from_manifest(map(), [map()]) :: [Node.t()]
   def from_manifest(manifest, records) when is_map(manifest) and is_list(records) do
-    root_kind = Map.get(manifest, :root_kind_opcode, 0)
+    root_kind = Map.get(manifest, :root_kind_opcode, 1)
     root = %{kind_opcode: root_kind, children: records}
     {rows, _next} = walk(root, -1, 0)
     rows
@@ -423,7 +423,7 @@ defmodule AshSurface.IR.Tree do
     node = %Node{
       idx: idx,
       parent_idx: parent_idx,
-      kind_opcode: Map.get(record, :kind_opcode, 0),
+      kind_opcode: Map.get(record, :kind_opcode, 1),
       aria_opcode: Map.get(record, :aria_opcode, 0),
       style_bitpack: Map.get(record, :style_bitpack, 0),
       dwell_floor_ms: Map.get(record, :dwell_floor_ms, 0),

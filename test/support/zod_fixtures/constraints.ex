@@ -33,7 +33,7 @@ defmodule AshSurface.ZodFixtures.Constraints.Form do
     attribute(:name, :string,
       public?: true,
       allow_nil?: false,
-      constraints: [match: ~r/^[a-z\d]+$/, allow_empty?: false, max_length: 80]
+      constraints: [match: ~r/^[a-z\d]+\z/, allow_empty?: false, max_length: 80]
     )
 
     attribute(:tags, {:array, :string},
@@ -70,7 +70,7 @@ defmodule AshSurface.ZodFixtures.Constraints.Form do
 
       argument(:code, :string,
         allow_nil?: false,
-        constraints: [match: ~r/^\d{3}$/, max_length: 3]
+        constraints: [match: ~r/^\d{3}\z/, max_length: 3]
       )
     end
   end

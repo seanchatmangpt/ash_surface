@@ -80,7 +80,8 @@ defmodule AshSurface.IntentPathTest.FlakyBus do
 
   defp receipt_for({:ok, _term}, intent) do
     digest =
-      :crypto.hash(:sha256, :erlang.term_to_binary(intent)) |> Base.encode16(case: :lower)
+      :crypto.hash(:sha256, :erlang.term_to_binary(intent, [:deterministic]))
+      |> Base.encode16(case: :lower)
 
     {:ok, %{receipt_ref: "rcpt_" <> binary_part(digest, 0, 16)}}
   end
@@ -167,13 +168,16 @@ defmodule AshSurface.IntentPathTest do
     intent = Intent.create(@action, input, "ir:abc123")
 
     assert intent.input === input
-    assert :erlang.term_to_binary(intent.input) == :erlang.term_to_binary(input)
+
+    assert :erlang.term_to_binary(intent.input, [:deterministic]) ==
+             :erlang.term_to_binary(input, [:deterministic])
 
     # Re-creation hands back the same bytes: no silent normalization between
     # calls either.
     again = Intent.create(@action, input, "ir:abc123")
 
-    assert :erlang.term_to_binary(again.input) == :erlang.term_to_binary(input)
+    assert :erlang.term_to_binary(again.input, [:deterministic]) ==
+             :erlang.term_to_binary(input, [:deterministic])
 
     # Identity under the ONE law is canonical JSON, so the atom-key and
     # string-key maps collapse to the same identity (both encode {"n":1}) --
@@ -289,7 +293,8 @@ defmodule AshSurface.IntentPathTest do
 
       # The payload is the envelope byte-for-byte on every attempt --
       # failing or not: no coercion at the DO boundary either.
-      assert :erlang.term_to_binary(handover.payload) == :erlang.term_to_binary(envelope)
+      assert :erlang.term_to_binary(handover.payload, [:deterministic]) ==
+               :erlang.term_to_binary(envelope, [:deterministic])
     end
 
     # NO BYPASS, structural: Dispatch exports exactly submit/3 and nothing
@@ -360,7 +365,9 @@ defmodule AshSurface.IntentPathTest do
 
     [{handover, _context, {:ok, :applied}}] = FlakyBus.calls(bus)
     assert handover.payload.subject_iri == nil
-    assert :erlang.term_to_binary(handover.payload) == :erlang.term_to_binary(envelope)
+
+    assert :erlang.term_to_binary(handover.payload, [:deterministic]) ==
+             :erlang.term_to_binary(envelope, [:deterministic])
 
     # The wall is DOWNSTREAM law: the DO boundary does refuse a candidate
     # without an action identity. Manufacture holds no such fence; dispatch

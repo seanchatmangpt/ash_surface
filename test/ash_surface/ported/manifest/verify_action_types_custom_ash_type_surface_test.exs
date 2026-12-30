@@ -76,7 +76,7 @@ defmodule AshSurface.Ported.Manifest.VerifyActionTypes.CustomAshTypeTest do
         def cast_input(nil, _), do: {:ok, nil}
 
         def cast_input(value, _) when is_binary(value) do
-          if String.match?(value, ~r/^[A-Z]{3}-\d{4}$/) do
+          if String.match?(value, ~r/^[A-Z]{3}-\d{4}\z/) do
             {:ok, value}
           else
             :error

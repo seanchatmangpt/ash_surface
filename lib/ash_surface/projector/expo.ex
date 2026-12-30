@@ -37,7 +37,7 @@ defmodule AshSurface.Projector.Expo do
   end
 
   defp project_surface(%AshSurface.Surface{} = surface, opts) do
-    prefix = Keyword.get(opts, :prefix, "zoela_surface")
+    prefix = validate_prefix!(Keyword.get(opts, :prefix, "zoela_surface"))
     target_dir = Keyword.get(opts, :target_dir)
 
     actions = get_in(surface.contract, ["surface", "actions"]) || []
@@ -68,6 +68,16 @@ defmodule AshSurface.Projector.Expo do
       end
 
       {:ok, artifacts, %{prefix: prefix, action_count: length(actions)}}
+    end
+  end
+
+  defp validate_prefix!(prefix) do
+    if is_binary(prefix) and Regex.match?(~r/\A[A-Za-z0-9][A-Za-z0-9._-]*\z/, prefix) and
+         not String.contains?(prefix, "..") do
+      prefix
+    else
+      raise ArgumentError,
+            ":prefix must be a non-empty filename stem matching [A-Za-z0-9][A-Za-z0-9._-]* without \"..\""
     end
   end
 
@@ -102,7 +112,7 @@ defmodule AshSurface.Projector.Expo do
       id = action["id"]
 
       with {:ok, fields} <- action_fields(action, resources),
-           input = object_expression(fields),
+           {:ok, input} <- object_expression(fields, id),
            :ok <- admit_zod(id, input) do
         safe = names[id]
 
@@ -160,19 +170,24 @@ defmodule AshSurface.Projector.Expo do
   defp input_field?({_name, %{} = fdef}) do
     Map.get(fdef, "writable") != false and Map.get(fdef, "writable?") != false and
       Map.get(fdef, "private?") != true and Map.get(fdef, "private") != true and
-      Map.get(fdef, "public?") != false and
+      Map.get(fdef, "public?") != false and Map.get(fdef, "public") != false and
+      Map.get(fdef, "generated?") != true and Map.get(fdef, "generated") != true and
       Map.get(fdef, "kind", "attribute") in ["attribute", nil]
   end
 
   defp input_field?(_), do: false
 
-  defp object_expression(fields) do
-    body =
-      Enum.map_join(fields, ",\n", fn {fname, fdef} ->
-        "  #{object_key(fname)}: #{map_zod_type(omittable_input(fdef))}"
-      end)
+  defp object_expression(fields, id) do
+    if Enum.any?(fields, fn {fname, _fdef} -> to_string(fname) == "__proto__" end) do
+      {:error, {:proto_key_refused, id}}
+    else
+      body =
+        Enum.map_join(fields, ",\n", fn {fname, fdef} ->
+          "  #{object_key(fname)}: #{map_zod_type(omittable_input(fdef))}"
+        end)
 
-    "z.object({\n#{body}\n}).passthrough()"
+      {:ok, "z.object({\n#{body}\n}).passthrough()"}
+    end
   end
 
   # Collision-free, JS-identifier-safe stem per action id. Non-identifier
@@ -214,7 +229,7 @@ defmodule AshSurface.Projector.Expo do
   end
 
   defp short_hash(id),
-    do: :crypto.hash(:sha256, id) |> Base.encode16(case: :lower) |> binary_part(0, 8)
+    do: :crypto.hash(:sha512, id) |> Base.encode16(case: :lower)
 
   # The delegated boundary lookup emitted below FAILS CLOSED
   # (finish-tripwires-024): an id that admits no descriptor has no delegated
@@ -274,7 +289,7 @@ defmodule AshSurface.Projector.Expo do
 
     export function getAuthorityBoundary(id) {
       const action = getAction(id);
-      return action ? action.authorityBoundary : null;
+      return action?.authorityBoundary ?? null;
     }
     """
   end
@@ -311,7 +326,7 @@ defmodule AshSurface.Projector.Expo do
     // MX Consequence Receipt Envelope & Offline Reconciliation Protocol.
     //
     // receiptHash integrity law (chicago-receipthash-038). receiptHash is NOT
-    // free-form: it is the lowercase-hex SHA-256 of receiptHashPreimage(receipt)
+    // free-form: it is the sha512:-prefixed lowercase-hex SHA-512 of receiptHashPreimage(receipt)
     // — canonical JSON over the envelope's named content fields, EXCLUDING
     // receiptHash itself. The content-field list hashed:
     //   episodeId, correlationId, exactSubject, actionId, semanticActionId,
@@ -350,8 +365,8 @@ defmodule AshSurface.Projector.Expo do
       standingAfter: z.string().optional(),
       replayKey: z.string().min(1),
       // Integrity commitment over the content fields above (never over this
-      // slot): lowercase-hex sha256 of receiptHashPreimage(receipt).
-      receiptHash: z.string().min(64),
+      // slot): sha512:-prefixed lowercase-hex SHA-512 of receiptHashPreimage(receipt).
+      receiptHash: z.string().regex(/^sha512:[0-9a-f]{128}$/),
       timestamp: z.string().min(1),
     }).passthrough();
 
@@ -365,8 +380,8 @@ defmodule AshSurface.Projector.Expo do
     // Verification-only preimage of the receiptHash integrity law: canonical
     // JSON bytes over every named content field of the receipt EXCEPT the
     // receiptHash slot itself. Hashing stays with the platform crypto provider
-    // (SubtleCrypto / node:crypto): receiptHash is sha256(preimage) rendered
-    // as lowercase hex. Nothing is constructed, assigned, or signed here.
+    // (SubtleCrypto / node:crypto): receiptHash is "sha512:" + sha512(preimage)
+    // rendered as lowercase hex. Nothing is constructed, assigned, or signed here.
     export function receiptHashPreimage(receipt) {
       if (receipt === null || typeof receipt !== "object" || Array.isArray(receipt)) {
         throw new TypeError("receiptHashPreimage: receipt must be an envelope object");
@@ -402,6 +417,7 @@ defmodule AshSurface.Projector.Expo do
       reconcileBaseUrl,
       reconcileAllowedOrigins,
       reconcileTimeoutMs = 10000,
+      reconcileCsrf = "require",
       ...rest
     }) {
       let wiredTransports = transports;
@@ -421,7 +437,7 @@ defmodule AshSurface.Projector.Expo do
         const { reconcile } = createHttpTransport({
           endpoint: reconcileEndpoint,
           customFetch: timed,
-          csrf: false,
+          csrf: reconcileCsrf,
           baseUrl: reconcileBaseUrl,
           allowedOrigins: [...ownOrigin, ...(reconcileAllowedOrigins ?? [])],
         });
@@ -477,18 +493,26 @@ defmodule AshSurface.Projector.Expo do
   # Twinned with Compiler.Section.Schema: Ash accepts an omitted input when it
   # is nil-able, so a nil-able field is `.nullable().optional()` here too.
   defp omittable_input(fdef) do
-    nil_ok? = Map.get(fdef, "allow_nil?") == true or Map.get(fdef, "allow_nil") == true
+    allow_nil = Map.get(fdef, "allow_nil?", Map.get(fdef, "allow_nil"))
+    nil_ok? = allow_nil == true
 
-    if nil_ok? or Map.get(fdef, "has_default") == true or Map.get(fdef, "has_default?") == true,
-      do: fdef |> Map.put("allow_nil?", nil_ok?) |> Map.put("optional", true),
-      else: fdef
+    if nil_ok? or Map.get(fdef, "has_default") == true or Map.get(fdef, "has_default?") == true or
+         Map.get(fdef, "omittable") == true or Map.get(fdef, "required") == false or
+         Map.get(fdef, "required?") == false do
+      fdef = if nil_ok?, do: Map.put(fdef, "allow_nil?", true), else: fdef
+      Map.put(fdef, "optional", true)
+    else
+      fdef
+    end
   end
 
   # Delegates to the shared AshSurface.Compiler.ZodType table (single source).
   defp map_zod_type(definition), do: AshSurface.Compiler.ZodType.fragment(definition)
 
   defp find_resource(resources, name) when is_map(resources) do
-    Enum.find_value(resources, fn
+    resources
+    |> Enum.sort_by(fn {k, _} -> to_string(k) end)
+    |> Enum.find_value(fn
       {_k, %{"name" => ^name} = r} -> r
       {_k, %{"module" => ^name} = r} -> r
       _ -> nil

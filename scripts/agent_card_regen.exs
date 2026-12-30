@@ -46,7 +46,10 @@ end
 Code.compile_string(fixture_source)
 
 {:ok, card} =
-  AshSurface.A2ABridge.agent_card_fragment(AgentCardRegen.Fixture.VolunteerMilestone)
+  AshSurface.A2ABridge.agent_card_fragment(
+    AgentCardRegen.Fixture.VolunteerMilestone,
+    url: "https://surface.example.com"
+  )
 
 :ok = AshSurface.AgentCardArtifact.persist(card, AshSurface.AgentCardArtifact.default_path())
 IO.puts("wrote #{AshSurface.AgentCardArtifact.default_path()}")

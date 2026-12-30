@@ -530,12 +530,12 @@ defmodule AshSurface.Projectors.LiveViewStatesTest do
                %{"name" => "query", "type" => "string", "required" => false}
              ]
 
-      # Relationship default cardinality: "many" when absent.
+      # Relationship default cardinality: nil when absent.
       assert block["relationships"] == [
                %{
                  "name" => "entries",
                  "destination" => "Ops.AuditEntry",
-                 "cardinality" => "many",
+                 "cardinality" => nil,
                  "surface_action_id" => "Ops.AuditLog#read"
                }
              ]

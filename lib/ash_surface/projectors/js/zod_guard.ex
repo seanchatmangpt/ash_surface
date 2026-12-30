@@ -178,13 +178,13 @@ defmodule AshSurface.Projectors.JS.ZodGuard do
   end
 
   defp check_identifiers(ids) do
-    case Enum.find(
+    case Enum.reject(
            ids,
-           &(not (is_binary(&1) and Regex.match?(~r/\A[A-Za-z_$][A-Za-z0-9_$]*\z/, &1) and
-                    &1 != "z" and not dunder?(&1)))
+           &(is_binary(&1) and Regex.match?(~r/\A[A-Za-z_$][A-Za-z0-9_$]*\z/, &1) and
+               &1 != "z" and not dunder?(&1))
          ) do
-      nil -> :ok
-      bad -> {:error, {:zod_bad_identifier, bad}}
+      [] -> :ok
+      [bad | _] -> {:error, {:zod_bad_identifier, bad}}
     end
   end
 

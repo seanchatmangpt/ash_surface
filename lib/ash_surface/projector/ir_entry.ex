@@ -68,7 +68,7 @@ defmodule AshSurface.Projector.IREntry do
           action: String.t(),
           action_type: String.t() | nil,
           authority_boundary: String.t() | nil,
-          receipt_required: boolean(),
+          receipt_required: boolean() | nil,
           capability_iri: String.t() | nil,
           label: String.t() | nil,
           zod: String.t() | nil,
@@ -131,7 +131,7 @@ defmodule AshSurface.Projector.IREntry do
       action: action,
       action_type: ash.action_type && to_string(ash.action_type),
       authority_boundary: authority_boundary(ir),
-      receipt_required: capability.receipt_required == true,
+      receipt_required: capability.receipt_required,
       capability_iri: ir.semantic && ir.semantic.capability_iri,
       label: presentation.label,
       zod: schema.zod,
@@ -199,12 +199,11 @@ defmodule AshSurface.Projector.IREntry do
   defp read_fact(_, _), do: nil
 
   defp read_fact_flat(map, fact) do
-    Enum.find_value(map, fn
-      {k, v} when is_atom(k) or is_binary(k) ->
-        k |> to_string() == fact && normalize_fact(v)
-
-      _ ->
-        nil
+    map
+    |> Enum.filter(fn {k, _v} -> is_atom(k) or is_binary(k) end)
+    |> Enum.sort_by(fn {k, _v} -> {to_string(k), if(is_atom(k), do: 0, else: 1)} end)
+    |> Enum.find_value(fn {k, v} ->
+      to_string(k) == fact && normalize_fact(v)
     end)
   end
 

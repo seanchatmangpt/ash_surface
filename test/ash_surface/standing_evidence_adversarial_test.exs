@@ -63,7 +63,7 @@ defmodule AshSurface.StandingEvidenceAdversarialTest do
     end
 
     test "synthetic REFUSED member no consumer ever emitted is admitted by prefix law" do
-      synthetic = :"REFUSED_W326_ADVERSARIAL_PROBE_#{System.unique_integer([:positive])}"
+      synthetic = :REFUSED_W326_ADVERSARIAL_PROBE_SYNTHETIC
 
       assert Standing.valid?(synthetic)
       obs = Observation.create("subject-x", %{}, standing: synthetic)

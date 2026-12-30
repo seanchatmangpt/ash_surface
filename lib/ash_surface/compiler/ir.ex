@@ -213,19 +213,16 @@ defmodule AshSurface.Compiler.IR.Fragments do
   defp why(carried, key, default), do: carried["resource"] || carried[key] || default
 
   @doc false
-  # Typed reason: atoms and strings render as themselves; tagged tuples as
-  # `%{"reason" => tag, "detail" => inspect(rest)}`.
-  @spec reason(term()) :: String.t() | map()
+  # Typed reason: atoms, strings, and tagged atom tuples render as their
+  # string tag; any other term renders as `"unspecified"`.
+  @spec reason(term()) :: String.t()
   def reason(why) when is_atom(why), do: Atom.to_string(why)
   def reason(why) when is_binary(why), do: why
 
-  def reason(why) when is_tuple(why) and tuple_size(why) > 0 and is_atom(elem(why, 0)) do
-    [tag | rest] = Tuple.to_list(why)
-    %{"reason" => Atom.to_string(tag), "detail" => inspect(rest, limit: 8, printable_limit: 200)}
-  end
+  def reason(why) when is_tuple(why) and tuple_size(why) > 0 and is_atom(elem(why, 0)),
+    do: Atom.to_string(elem(why, 0))
 
-  def reason(why),
-    do: %{"reason" => "unspecified", "detail" => inspect(why, limit: 8, printable_limit: 200)}
+  def reason(_why), do: "unspecified"
 
   # -- query: filter / sort / page -------------------------------------------
 
@@ -258,7 +255,7 @@ defmodule AshSurface.Compiler.IR.Fragments do
       QuerySchema.render_query_params(%{
         read?: true,
         get?: get?,
-        enable_sort?: Map.get(action, :enable_sort?) != false,
+        enable_sort?: Map.get(action, :enable_sort?) == true,
         sortable_fields: Map.get(action, :sortable_fields) || [],
         pagination: page_opts,
         sort_array?: false
@@ -280,8 +277,13 @@ defmodule AshSurface.Compiler.IR.Fragments do
   defp sort_reason(_action, true, _carried), do: :get_action_has_no_sort
   defp sort_reason(%{enable_sort?: false}, _get?, _carried), do: :enable_sort_false
 
-  defp sort_reason(_action, _get?, carried),
-    do: why(carried, "sortable_fields", :sortable_fields_not_carried)
+  defp sort_reason(action, _get?, carried) do
+    if is_list(Map.get(action, :sortable_fields)) and Map.get(action, :enable_sort?) != true do
+      why(carried, "enable_sort?", :enable_sort_not_carried)
+    else
+      why(carried, "sortable_fields", :sortable_fields_not_carried)
+    end
+  end
 
   defp page_reason(true, _pagination), do: :get_action_has_no_page
   defp page_reason(_get?, nil), do: :no_pagination
@@ -415,19 +417,30 @@ defmodule AshSurface.Compiler.IR.Fragments do
   defp response_zod(action, _type) do
     case Map.get(action, :resource) do
       resource when is_atom(resource) and not is_nil(resource) ->
-        with {:ok, %{declarations: [], expression: expr}} <- RecordSchema.render(resource) do
-          {:ok, expr}
-        else
-          _ ->
-            case RecordSchema.render(resource, cycle_depth: 1) do
-              {:ok, %{declarations: [], expression: expr}} -> {:ok, expr}
-              {:ok, _named} -> skip(:named_declarations)
-              {:error, why} -> skip(why)
-            end
+        case RecordSchema.render(resource) do
+          {:ok, %{declarations: [], expression: expr}} ->
+            {:ok, expr}
+
+          {:ok, _named} ->
+            inline_record_schema(resource)
+
+          {:error, {:cyclic_schema, _}} ->
+            inline_record_schema(resource)
+
+          {:error, why} ->
+            skip(why)
         end
 
       _ ->
         skip(:no_record_schema)
+    end
+  end
+
+  defp inline_record_schema(resource) do
+    case RecordSchema.render(resource, cycle_depth: 1) do
+      {:ok, %{declarations: [], expression: expr}} -> {:ok, expr}
+      {:ok, _named} -> skip(:named_declarations)
+      {:error, why} -> skip(why)
     end
   end
 

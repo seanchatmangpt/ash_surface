@@ -60,4 +60,12 @@ defmodule AshSurface.CanonicalJSON do
   def sha256_hex(term) do
     :crypto.hash(:sha256, encode(term)) |> Base.encode16(case: :lower)
   end
+
+  @doc """
+  SHA-512 of `encode/1` formatted as `"sha512:" <> <128-char lowercase hex>`.
+  """
+  @spec sha512_digest(term()) :: String.t()
+  def sha512_digest(term) do
+    "sha512:" <> (:crypto.hash(:sha512, encode(term)) |> Base.encode16(case: :lower))
+  end
 end

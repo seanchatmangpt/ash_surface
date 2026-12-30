@@ -14,11 +14,26 @@ defmodule AshSurface.IRTest do
     assert ir.schema == nil
 
     # @enforce_keys is none across the family: bare construction must work.
-    assert %IR.Ash{} == %IR.Ash{}
-    assert %IR.Semantic{} == %IR.Semantic{}
-    assert %IR.Capability{} == %IR.Capability{}
-    assert %IR.Presentation{} == %IR.Presentation{}
-    assert %IR.Schema{} == %IR.Schema{}
+    ash = %IR.Ash{}
+    assert ash.__struct__ == IR.Ash
+    assert ash.resource == nil and ash.action == nil
+
+    semantic = %IR.Semantic{}
+    assert semantic.__struct__ == IR.Semantic
+    assert semantic.subject_iri == nil and semantic.predicates == nil
+
+    capability = %IR.Capability{}
+    assert capability.__struct__ == IR.Capability
+    assert capability.capability_id == nil
+    assert capability.authority_required == nil and capability.receipt_required == nil
+
+    presentation = %IR.Presentation{}
+    assert presentation.__struct__ == IR.Presentation
+    assert presentation.label == nil and presentation.order == nil
+
+    schema = %IR.Schema{}
+    assert schema.__struct__ == IR.Schema
+    assert schema.input == nil and schema.zod == nil
   end
 
   test "pins the wave-wide shape of the IR family" do
@@ -85,8 +100,8 @@ defmodule AshSurface.IRTest do
 
     assert capability.capability_id == nil
     assert capability.consequence_class == nil
-    assert capability.authority_required == false
-    assert capability.receipt_required == false
+    assert capability.authority_required == nil
+    assert capability.receipt_required == nil
   end
 
   test "new/0 and new/1 construct from the admitted top-level fields only" do

@@ -34,7 +34,7 @@ const reply = (status, body) => (_req, res) => {
   res.setHeader("content-type", "application/json");
   res.end(typeof body === "string" ? body : JSON.stringify(body));
 };
-const client = (extra = {}) => createZoelaClient({ contract, reconcileEndpoint: base, ...extra });
+const client = (extra = {}) => createZoelaClient({ contract, reconcileEndpoint: base, reconcileCsrf: false, ...extra });
 
 const receipt = {};
 

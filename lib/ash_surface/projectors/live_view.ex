@@ -97,7 +97,7 @@ defmodule AshSurface.Projectors.LiveView do
       |> MapSet.size()
 
     %{
-      "projector" => inspect(__MODULE__),
+      "projector" => "AshSurface.Projectors.LiveView",
       "resource_count" => map_size(by_resource),
       "group_count" => group_count,
       "action_count" => length(irs)
@@ -178,7 +178,24 @@ defmodule AshSurface.Projectors.LiveView do
   end
 
   defp widget_for(widget, name, type) when is_map(widget) do
-    Map.get(widget, name) || Map.get(widget, to_string(name)) || default_widget(type)
+    key = to_string(name)
+
+    case Map.fetch(widget, key) do
+      {:ok, value} ->
+        value
+
+      :error ->
+        case fetch_existing_atom(widget, key) do
+          {:ok, value} -> value
+          :error -> default_widget(type)
+        end
+    end
+  end
+
+  defp fetch_existing_atom(map, key) do
+    Map.fetch(map, String.to_existing_atom(key))
+  rescue
+    ArgumentError -> :error
   end
 
   # Nil (zero-config) must reach the type-derived default. It cannot share the
@@ -187,8 +204,9 @@ defmodule AshSurface.Projectors.LiveView do
   # for the most common case. Surfaced by live_view_states_test.exs (045).
   defp widget_for(nil, _name, type), do: default_widget(type)
 
-  defp widget_for(widget, _name, _type) when is_binary(widget) or is_atom(widget),
-    do: to_string(widget)
+  defp widget_for(widget, _name, _type)
+       when (is_binary(widget) or is_atom(widget)) and not is_boolean(widget),
+       do: to_string(widget)
 
   defp widget_for(_widget, _name, type), do: default_widget(type)
 
@@ -215,7 +233,7 @@ defmodule AshSurface.Projectors.LiveView do
     %{
       "name" => rel["name"],
       "destination" => rel["destination"],
-      "cardinality" => rel["cardinality"] || "many",
+      "cardinality" => rel["cardinality"],
       "surface_action_id" => surface_action_id(ir)
     }
   end
@@ -223,8 +241,19 @@ defmodule AshSurface.Projectors.LiveView do
   defp action_control(%AshSurface.IR{} = ir) do
     id = surface_action_id(ir)
 
-    capability = capability(ir)
-    gated = AshSurface.IR.Capability.authority_required(capability)
+    %{
+      authority_required: authority_required,
+      receipt_required: receipt_required
+    } = capability = capability(ir)
+
+    gated = authority_required != false
+
+    authority_gate =
+      case authority_required do
+        true -> "REQUIRED"
+        false -> "NOT_REQUIRED"
+        nil -> "UNKNOWN"
+      end
 
     %{
       "surface_action_id" => id,
@@ -233,14 +262,14 @@ defmodule AshSurface.Projectors.LiveView do
       "label" => presentation_label(ir),
       "order" => effective_order(ir),
       "consequence_class" => capability.consequence_class,
-      "authority_required" => gated,
-      "receipt_required" => !!capability.receipt_required,
+      "authority_required" => authority_required,
+      "receipt_required" => receipt_required,
       # INTENT target only: no module, function, or route-to-code reference.
       "control" => %{
         "kind" => "intent",
         "intent_target" => id,
         "gated" => gated,
-        "authority_gate" => if(gated, do: "REQUIRED", else: "NOT_REQUIRED")
+        "authority_gate" => authority_gate
       }
     }
   end
@@ -333,20 +362,27 @@ defmodule AshSurface.Projectors.LiveView do
     end)
   end
 
-  defp field_type(%{"type" => %{"kind" => kind}}), do: to_string(kind)
-  defp field_type(%{type: %{kind: kind}}), do: to_string(kind)
-  defp field_type(%{"type" => type}), do: to_string(type)
-  defp field_type(%{type: type}), do: to_string(type)
-  defp field_type(type) when is_binary(type) or is_atom(type), do: to_string(type)
-  defp field_type(_), do: "string"
+  defp field_type(%{"type" => %{"kind" => kind}}), do: scalar_type(kind)
+  defp field_type(%{type: %{kind: kind}}), do: scalar_type(kind)
+  defp field_type(%{"type" => type}), do: scalar_type(type)
+  defp field_type(%{type: type}), do: scalar_type(type)
+  defp field_type(type), do: scalar_type(type)
 
-  defp field_required(%{"required" => required}), do: !!required
-  defp field_required(%{required: required}), do: !!required
+  defp scalar_type(type)
+       when is_binary(type) or (is_atom(type) and not is_nil(type) and not is_boolean(type)),
+       do: to_string(type)
+
+  defp scalar_type(_), do: nil
+
+  defp field_required(%{"required" => required}) when is_boolean(required), do: required
+  defp field_required(%{required: required}) when is_boolean(required), do: required
 
   # The compiler's schema section carries `allow_nil?` (Ash attribute
-  # semantics), not `required`: not-allow-nil is exactly required.
+  # semantics) or `allow_nil` (manifest JSON): not-allow-nil is exactly required.
   defp field_required(%{"allow_nil?" => false}), do: true
   defp field_required(%{allow_nil?: false}), do: true
+  defp field_required(%{"allow_nil" => false}), do: true
+  defp field_required(%{allow_nil: false}), do: true
 
   defp field_required(_), do: false
 
@@ -364,12 +400,20 @@ defmodule AshSurface.Projectors.LiveView do
   # here would be a second discovery. A list therefore declares NO
   # relationships (honest UNKNOWN), as does `nil`.
   defp relationship_facts(predicates) when is_map(predicates) do
-    predicates
-    |> Map.new(fn {k, v} -> {to_string(k), v} end)
-    |> Map.get("relationships", [])
+    case fetch_relationships(predicates) do
+      {:ok, rels} when is_list(rels) -> rels
+      _ -> []
+    end
   end
 
   defp relationship_facts(_list_or_nil), do: []
+
+  defp fetch_relationships(predicates) when is_map(predicates) do
+    case Map.fetch(predicates, "relationships") do
+      {:ok, value} -> {:ok, value}
+      :error -> Map.fetch(predicates, :relationships)
+    end
+  end
 
   defp nav_path(resource_name) when is_binary(resource_name) do
     "/" <> (resource_name |> String.replace(~r/[^a-zA-Z0-9]+/, "-") |> String.downcase())
@@ -381,9 +425,7 @@ defmodule AshSurface.Projectors.LiveView do
     entries =
       irs |> Enum.map(&{surface_action_id(&1), &1.digest}) |> Enum.sort()
 
-    :erlang.term_to_binary({hd(irs).version, entries}, [:deterministic])
-    |> then(&:crypto.hash(:sha256, &1))
-    |> Base.encode16(case: :lower)
+    AshSurface.Digest.deterministic_term_digest_sha512({hd(irs).version, entries})
   end
 
   ## Validation (fail-closed)
@@ -391,7 +433,9 @@ defmodule AshSurface.Projectors.LiveView do
   defp validate_irs(irs) do
     Enum.reduce_while(irs, :ok, fn
       %AshSurface.IR{} = ir, :ok ->
-        with :ok <- AshSurface.IR.Codec.validate_facts(ir),
+        with :ok <- validate_ash(ir),
+             :ok <- AshSurface.IR.Codec.validate_facts(ir),
+             :ok <- validate_relationships(ir),
              nil <- malformed_relationship(ir) do
           {:cont, :ok}
         else
@@ -402,6 +446,26 @@ defmodule AshSurface.Projectors.LiveView do
       other, :ok ->
         {:halt, {:error, {:not_an_ir, other}}}
     end)
+  end
+
+  defp validate_ash(%AshSurface.IR{ash: nil}), do: {:error, {:missing_section, :ash}}
+  defp validate_ash(%AshSurface.IR{ash: ash}) when is_map(ash), do: :ok
+  defp validate_ash(%AshSurface.IR{ash: _other}), do: {:error, {:invalid_fact, :ash, :section}}
+
+  defp validate_relationships(%AshSurface.IR{} = ir) do
+    case semantic(ir).predicates do
+      predicates when is_map(predicates) ->
+        case fetch_relationships(predicates) do
+          {:ok, rels} when not is_list(rels) and not is_nil(rels) ->
+            {:error, {:malformed_relationships, rels}}
+
+          _ ->
+            :ok
+        end
+
+      _ ->
+        :ok
+    end
   end
 
   defp malformed_relationship(%AshSurface.IR{} = ir) do

@@ -126,22 +126,39 @@ defmodule AshSurface.Projectors.JS do
          ns_prefix = Keyword.get(opts, :namespace_prefix),
          :ok <- check_namespace_prefix(ns_prefix),
          ns_names = Keyword.get(opts, :namespace_names, %{}),
-         :ok <- check_namespace_names(ns_names),
-         {:ok, entries, zod_forms} <- admit(List.wrap(ir), ns_prefix, ns_names),
+         bindings = artifact_bindings(opts),
+         :ok <- check_namespace_names(ns_names, bindings),
+         {:ok, entries, zod_forms} <- admit(List.wrap(ir), ns_prefix, ns_names, bindings),
          {:ok, embedded} <-
            admit_embedded(
              Keyword.get(opts, :embedded_filters, []),
              entries,
              ns_prefix,
              ns_names,
-             zod_forms
+             zod_forms,
+             bindings
            ) do
       emit(entries, zod_forms, embedded, opts)
     end
   end
 
+  defp artifact_bindings(opts) do
+    if Keyword.get(opts, :run_endpoint) != nil or Keyword.get(opts, :validate_endpoint) != nil do
+      ["AshSurfaceEndpoints" | @artifact_bindings]
+    else
+      @artifact_bindings
+    end
+  end
+
   # The prefix names the artifact file and is echoed into its header.
-  defp check_prefix(prefix) when is_binary(prefix) and prefix != "", do: :ok
+  defp check_prefix(prefix) when is_binary(prefix) and prefix != "" do
+    if String.contains?(prefix, ["/", "\\", <<0>>]) or prefix in [".", ".."] do
+      {:error, {:invalid_prefix, prefix}}
+    else
+      :ok
+    end
+  end
+
   defp check_prefix(prefix), do: {:error, {:invalid_prefix, prefix}}
 
   defp check_namespace_prefix(nil), do: :ok
@@ -152,10 +169,10 @@ defmodule AshSurface.Projectors.JS do
   # Opt-in explicit namespace bindings keyed by the resource's full module
   # name (`"Xaas.Conference.Event" => "XaasConferenceEvent"`). Values must be
   # safe JS bindings; keys/shapes are validated before any admission.
-  defp check_namespace_names(names) do
+  defp check_namespace_names(names, bindings) do
     if is_map(names) and Enum.all?(names, fn {k, v} -> is_binary(k) and is_binary(v) end) do
       Enum.find_value(names, :ok, fn {_k, v} ->
-        if safe_binding?(v), do: :ok, else: {:error, {:unsafe_js_namespace, v}}
+        if safe_binding?(v, bindings), do: nil, else: {:error, {:unsafe_js_namespace, v}}
       end)
     else
       {:error, {:invalid_namespace_names, names}}
@@ -174,9 +191,24 @@ defmodule AshSurface.Projectors.JS do
     |> Enum.sort()
     |> Enum.map(fn {name, content} ->
       path = Path.join(dir, name)
-      File.write!(path, content)
+      write_atomic!(path, content)
       path
     end)
+  end
+
+  defp write_atomic!(path, content) do
+    tmp =
+      Path.join(
+        Path.dirname(path),
+        ".#{Path.basename(path)}.tmp.#{System.unique_integer([:positive])}"
+      )
+
+    try do
+      File.write!(tmp, content)
+      File.rename!(tmp, path)
+    after
+      File.rm(tmp)
+    end
   end
 
   defp emit(entries, zod_forms, embedded, opts) do
@@ -225,24 +257,25 @@ defmodule AshSurface.Projectors.JS do
      %{
        prefix: prefix,
        action_count: length(entries),
-       namespace_count: entries |> Enum.map(& &1.resource) |> Enum.uniq() |> length()
+       namespace_count:
+         entries |> Enum.map(&bound(&1, ns_prefix, ns_names)) |> Enum.uniq() |> length()
      }}
   end
 
   ## Admission
 
-  defp admit(irs, ns_prefix, ns_names) do
+  defp admit(irs, ns_prefix, ns_names, bindings) do
     with {:ok, pairs} <- describe_all(irs),
          entries = pairs |> Enum.map(&elem(&1, 0)) |> Enum.sort_by(& &1.id),
          :ok <- check_each(entries, &check_fields/1),
-         :ok <- check_each(entries, &check_namespace(&1, ns_prefix, ns_names)),
+         :ok <- check_each(entries, &check_namespace(&1, ns_prefix, ns_names, bindings)),
          :ok <- check_each(entries, &check_member/1),
          :ok <- check_short_names(pairs, ns_prefix, ns_names),
          entries = Enum.map(entries, &disambiguate_id(&1, ns_prefix, ns_names)),
          entries = Enum.sort_by(entries, & &1.id),
          :ok <- check_duplicate_ids(entries),
          {:ok, entries, zod_forms} <- admit_zod(entries),
-         :ok <- check_bindings(entries, ns_prefix, ns_names, zod_forms) do
+         :ok <- check_bindings(entries, ns_prefix, ns_names, zod_forms, bindings) do
       {:ok, entries, zod_forms}
     end
   end
@@ -260,10 +293,14 @@ defmodule AshSurface.Projectors.JS do
     end)
   end
 
-  defp full_resource(%AshSurface.IR{ash: %{resource: resource}}) when is_atom(resource),
-    do: resource |> to_string() |> String.replace_prefix("Elixir.", "")
+  defp full_resource(%AshSurface.IR{ash: %{resource: resource}})
+       when is_atom(resource) and not is_nil(resource) and not is_boolean(resource) do
+    module_name(resource)
+  end
 
-  defp full_resource(%AshSurface.IR{ash: %{resource: resource}}), do: resource
+  defp full_resource(%AshSurface.IR{ash: %{resource: resource}}) when is_binary(resource),
+    do: resource
+
   defp full_resource(%AshSurface.IR{}), do: nil
 
   defp check_each(entries, check) do
@@ -281,13 +318,18 @@ defmodule AshSurface.Projectors.JS do
   @string_fields ~w(id resource action action_type authority_boundary capability_iri label)a
 
   defp check_fields(%IREntry{} = entry) do
-    Enum.find_value(@string_fields, :ok, fn field ->
-      value = Map.fetch!(entry, field)
+    with :ok <-
+           Enum.find_value(@string_fields, :ok, fn field ->
+             value = Map.fetch!(entry, field)
 
-      if is_nil(value) or is_binary(value),
-        do: nil,
-        else: {:error, {:unadmitted_field, entry.id, field}}
-    end)
+             if is_nil(value) or is_binary(value),
+               do: nil,
+               else: {:error, {:unadmitted_field, entry.id, field}}
+           end) do
+      if is_nil(entry.receipt_required) or is_boolean(entry.receipt_required),
+        do: :ok,
+        else: {:error, {:unadmitted_field, entry.id, :receipt_required}}
+    end
   end
 
   # The JS namespace binding for one entry: an explicit `:namespace_names`
@@ -313,10 +355,10 @@ defmodule AshSurface.Projectors.JS do
     end
   end
 
-  defp check_namespace(%IREntry{} = entry, ns_prefix, ns_names) do
+  defp check_namespace(%IREntry{} = entry, ns_prefix, ns_names, bindings) do
     bound = bound(entry, ns_prefix, ns_names)
 
-    if safe_binding?(bound), do: :ok, else: {:error, {:unsafe_js_namespace, bound}}
+    if safe_binding?(bound, bindings), do: :ok, else: {:error, {:unsafe_js_namespace, bound}}
   end
 
   # The top-level JS binding a resource's namespace is emitted as. `nil`
@@ -334,9 +376,9 @@ defmodule AshSurface.Projectors.JS do
       else: {:error, {:unsafe_js_member, id}}
   end
 
-  defp safe_binding?(name) do
+  defp safe_binding?(name, bindings) do
     Regex.match?(@identifier, name) and name not in @reserved_words and
-      name not in @globals and name not in @artifact_bindings
+      name not in @globals and name not in bindings
   end
 
   defp check_short_names(pairs, ns_prefix, ns_names) do
@@ -462,7 +504,7 @@ defmodule AshSurface.Projectors.JS do
       else: {:error, {:unadmitted_field, entry.id, :capability_flags}}
   end
 
-  defp check_bindings(entries, ns_prefix, ns_names, zod_forms) do
+  defp check_bindings(entries, ns_prefix, ns_names, zod_forms, bindings) do
     schema_consts = Enum.flat_map(entries, fn e -> Enum.map(schema_slots(e), &elem(&1, 1)) end)
 
     namespaces =
@@ -470,7 +512,7 @@ defmodule AshSurface.Projectors.JS do
       |> Enum.map(&bound(&1, ns_prefix, ns_names))
       |> Enum.uniq()
 
-    (schema_consts ++ namespaces ++ @artifact_bindings ++ declared_names(zod_forms))
+    (schema_consts ++ namespaces ++ bindings ++ declared_names(zod_forms))
     |> Enum.frequencies()
     |> Enum.sort()
     |> Enum.find_value(:ok, fn
@@ -482,7 +524,8 @@ defmodule AshSurface.Projectors.JS do
   # Embedded-resource filter schemas (`:embedded_filters`, a list of embedded resource modules):
   # each renders `FilterSchema.render_embedded/1` (wire names formatter/field_names-aware), is
   # admitted through ZodGuard, and is exported as `<Short>EmbeddedFilterSchema`, sorted by name.
-  defp admit_embedded(mods, entries, ns_prefix, ns_names, zod_forms) when is_list(mods) do
+  defp admit_embedded(mods, entries, ns_prefix, ns_names, zod_forms, bindings)
+       when is_list(mods) do
     mods = Enum.uniq(mods)
     shorts = Enum.frequencies_by(mods, &embedded_short/1)
 
@@ -505,7 +548,7 @@ defmodule AshSurface.Projectors.JS do
         taken =
           Enum.flat_map(entries, fn e -> Enum.map(schema_slots(e), &elem(&1, 1)) end) ++
             Enum.map(entries, &bound(&1, ns_prefix, ns_names)) ++
-            @artifact_bindings ++ declared_names(zod_forms)
+            bindings ++ declared_names(zod_forms)
 
         names = Enum.map(acc, &elem(&1, 0))
 
@@ -519,7 +562,7 @@ defmodule AshSurface.Projectors.JS do
     end
   end
 
-  defp admit_embedded(other, _, _, _, _), do: {:error, {:invalid_embedded_filters, other}}
+  defp admit_embedded(other, _, _, _, _, _), do: {:error, {:invalid_embedded_filters, other}}
 
   defp embedded_short(mod) when is_atom(mod) and not is_nil(mod) do
     if String.starts_with?(Atom.to_string(mod), "Elixir."),
@@ -533,7 +576,7 @@ defmodule AshSurface.Projectors.JS do
   defp embedded_stem(mod, ns_names, shorts) do
     short = embedded_short(mod)
 
-    case Map.fetch(ns_names, inspect(mod)) do
+    case Map.fetch(ns_names, module_name(mod)) do
       {:ok, name} ->
         name
 
@@ -554,11 +597,14 @@ defmodule AshSurface.Projectors.JS do
   defp embedded_consts(embedded) do
     Enum.map_join(embedded, "\n\n", fn {name, mod, expr} ->
       "/** Zod filter schema for embedded resource `" <>
-        to_string(comment(inspect(mod))) <>
+        to_string(comment(module_name(mod))) <>
         "` (FilterSchema.render_embedded, admitted). */\nexport const " <>
         to_string(name) <> " = " <> to_string(expr) <> ";"
     end)
   end
+
+  defp module_name(mod) when is_atom(mod),
+    do: mod |> Atom.to_string() |> String.replace_prefix("Elixir.", "")
 
   ## Rendering
 
@@ -714,7 +760,7 @@ defmodule AshSurface.Projectors.JS do
       "action: " <> to_string(js_string(entry.action)),
       "actionType: " <> to_string(js_string(entry.action_type)),
       "authorityBoundary: " <> to_string(js_string(entry.authority_boundary)),
-      "receiptRequired: " <> to_string(entry.receipt_required),
+      "receiptRequired: " <> js_string(entry.receipt_required),
       "descriptorKind: " <> to_string(js_string(descriptor_kind(entry))),
       "capabilityIri: " <> to_string(js_string(entry.capability_iri)),
       "label: " <> to_string(js_string(entry.label)),
@@ -834,9 +880,9 @@ defmodule AshSurface.Projectors.JS do
 
   defp namespace_registry(entries, ns_prefix, ns_names) do
     entries
-    |> Enum.uniq_by(& &1.resource)
-    |> Enum.sort_by(& &1.resource)
     |> Enum.map(&bound(&1, ns_prefix, ns_names))
+    |> Enum.uniq()
+    |> Enum.sort()
     |> Enum.map(&(indent(2) <> &1))
     |> Enum.join(",\n")
   end

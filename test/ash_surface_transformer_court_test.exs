@@ -189,7 +189,7 @@ defmodule AshSurface.ResourceTransformerClosureCourt do
   # compilations necessarily have different module names, so the draft's own name
   # is canonicalised before comparison; every other byte must match.
   defp persisted_binary(draft) do
-    draft |> persisted() |> canonicalise(draft) |> :erlang.term_to_binary()
+    draft |> persisted() |> canonicalise(draft) |> :erlang.term_to_binary([:deterministic])
   end
 
   defp canonicalise(draft, draft), do: :court_draft_module
